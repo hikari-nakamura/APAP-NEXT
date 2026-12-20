@@ -19,6 +19,7 @@ import { useWorkspace } from '../workspace'
 import { boundsOf, colors, CooldownRings, defaults, Drawing, fitAtlas, fitPoints, fitTrack, latLng, LiveDrawing, RouteTrack,
   type Layers as LayerState } from './Drawing'
 import { EditHint, EditTools } from './EditorPanel'
+import { visibleFeature } from '../visibility'
 import type { Editor } from './useEditor'
 import type { Preview } from './usePlan'
 import { DiscoveryFilters, PatrolDrawing } from './PatrolDrawing'
@@ -325,7 +326,7 @@ export function MapCanvas({ records, atlas, visible, reviewing, reviewMap, hover
             <ImagePlus size={16} />{t('map.import')}
           </button>
           {imageError ? <button className="button" onClick={() => retry(n => n + 1)}>{t('map.imageRetry')}</button>
-            : <button className="button" onClick={() => edit('')}>{t('map.toEditor')}</button>}
+            : visibleFeature('editor') && <button className="button" onClick={() => edit('')}>{t('map.toEditor')}</button>}
         </div>}
       </div>}
       <div className="map-controls float">

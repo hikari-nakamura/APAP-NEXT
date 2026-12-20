@@ -162,7 +162,7 @@ export default function RouteConverter({ locked }: { locked: boolean }) {
                 </label>
                 <span className={reason || !route ? 'warn-ink' : 'tag'}>{t(!route ? 'convert.unsupported' : reason ? 'convert.repair' : 'convert.ready')}</span>
                 {route && <span className="tag">{t(line.farm ? 'task.farm' : 'task.patrol')}</span>}
-                {copy && <button className="link h-stack" disabled={busy || locked}
+                {copy && (!disabledPlugins.includes('editor') || (!disabledPlugins.includes(line.farm ? 'farm' : 'patrol') && home?.routes.some(row => row.id === copy.id))) && <button className="link h-stack" disabled={busy || locked}
                   onClick={() => open(copy, line.farm)}>{t('convert.open')}<ChevronRight size={14}/></button>}
               </div>
               {(error || failure) && <small className="warn-ink">{failure ?? t(error!)}</small>}

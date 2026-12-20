@@ -65,10 +65,10 @@ function Rail({ folded, toggle }: { folded: boolean; toggle: () => void }) {
         {item('history', 'discover', MapPin, 'discoveries')}
         {item('history', 'runs', BookMarked, 'history')}
       </div>
-      <div className="rail-group"><span className="group-label">{t('nav.creative')}</span>
-        {item('editor', 'lines', Waypoints)}
+      {(!hidden.includes('editor') || !hidden.includes('workshop')) && <div className="rail-group"><span className="group-label">{t('nav.creative')}</span>
+        {!hidden.includes('editor') && item('editor', 'lines', Waypoints)}
         {!hidden.includes('workshop') && item('workshop', 'catalog', Boxes)}
-      </div>
+      </div>}
     </nav>
     <div className="rail-footer">
       <div className="rail-tools">

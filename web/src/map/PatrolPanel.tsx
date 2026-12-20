@@ -10,6 +10,7 @@ import { mapName, t } from '../text'
 import { Blank, Field, IconButton, Numeric, Switch, report, useAction, validNumber } from '../ui'
 import { emergencyStop, useWorkspace } from '../workspace'
 import { PlanInfo } from './EditorPanel'
+import { visibleFeature } from '../visibility'
 import type { Preview } from './usePlan'
 import { DragHandle } from '../DragHandle'
 import { sortedRoutes } from './routeOrder'
@@ -202,9 +203,11 @@ export function PatrolPanel({ atlas, preview, routeId, hover }: { hover: Hover; 
           {custom && <IconButton icon={RotateCcw} label={t('patrol.restoreOrder')} disabled={locked}
             onClick={() => map && patrol.resetOrder(map)} />}
           <ImportRoute compact />
-          <IconButton icon={Plus} label={t('editor.create')} onClick={() => edit('')} />
-          <IconButton icon={PencilLine} label={t('editor.open')} disabled={!selected || !!liveRoute || map !== home?.atlas.id}
-            onClick={() => edit(selected)} />
+          {visibleFeature('editor') && <>
+            <IconButton icon={Plus} label={t('editor.create')} onClick={() => edit('')} />
+            <IconButton icon={PencilLine} label={t('editor.open')} disabled={!selected || !!liveRoute || map !== home?.atlas.id}
+              onClick={() => edit(selected)} />
+          </>}
         </div>
       </div>
       <div className="segments patrol-maps" aria-label={t('atlas.title')}>
