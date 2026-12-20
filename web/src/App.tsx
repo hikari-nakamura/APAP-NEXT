@@ -7,7 +7,7 @@ import {
 import { desktop, receive, request, useActive, useRunningMap, useSnapshot } from './bridge'
 import { mapName, t } from './text'
 import { emergencyStop, useWorkspace, useWorkspaceState, Workspace, type Page } from './workspace'
-import { IconButton, Loading, Notices, notify, report, ViewBoundary, type Icon } from './ui'
+import { Dialog, IconButton, Loading, Notices, notify, report, ViewBoundary, type Icon } from './ui'
 import Dashboard from './Dashboard'
 
 const MapWorkspace = lazy(() => import('./map/MapWorkspace'))
@@ -172,6 +172,18 @@ function rememberAppearance(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch { /* Keep the in-memory preference. */ }
 }
 
+function AlphaNotice() {
+  const [open, setOpen] = useState(true)
+  const dismiss = () => setOpen(false)
+  if (!open) return null
+  return <Dialog title={t('alpha.title')} close={dismiss}
+    footer={<button className="button primary" onClick={dismiss}>{t('alpha.dismiss')}</button>}>
+    <strong>{t('alpha.version')}</strong>
+    <p>{t('alpha.instability')}</p>
+    <p>{t('alpha.disclaimer')}</p>
+  </Dialog>
+}
+
 function Shell() {
   const { page, mapDialog, home, failure, retry, historyTab } = useWorkspace()
   const [dark, setDark] = useState(() => appearancePreference('appearance') === 'dark')
@@ -218,6 +230,7 @@ function Shell() {
       </div>
       <Notices />
     </main>
+    {home && <AlphaNotice />}
   </div>
 }
 
