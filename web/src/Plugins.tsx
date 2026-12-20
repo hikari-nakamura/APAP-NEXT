@@ -5,6 +5,7 @@ import { icons } from './WorkflowRows'
 import { utilityKinds } from './workflowPlan'
 import { t } from './text'
 import './plugins.css'
+import { visibleFeature } from './visibility'
 
 const kinds = ['patrol', 'farm', ...utilityKinds, 'convert', 'overlay'] as const
 
@@ -14,7 +15,7 @@ export default function Plugins() {
   const overlay = useSnapshot()?.overlayOptions?.enabled
   return <div className="page page-scroll plugins">
     <p>{t('plugins.manage')}</p>
-    <div className="plugin-grid">{kinds.map(id => {
+    <div className="plugin-grid">{kinds.filter(visibleFeature).map(id => {
       const Icon = id === 'overlay' ? Radar : id === 'convert' ? FileSymlink : icons[id]
       const on = !disabledPlugins.includes(id)
       return <section key={id} className="panel panel-section stack">

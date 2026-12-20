@@ -1,3 +1,4 @@
+import { visibleFeature } from '../visibility'
 import { useRouteRelief } from './TerrainMap'
 import { verticalHeight } from './relief'
 import { useEffect, useRef, useState } from 'react'
@@ -274,7 +275,7 @@ function PointFields({ ed, wp }: { ed: Editor; wp: Waypoint }) {
         onChange={enabled => patch({ calibrateGround: enabled || undefined })}/>
       {wp.calibrateGround && <small>{t('editor.calibrateGroundHint')}</small>}
     </>}
-    {canCamp && <StationFields ed={ed} wp={wp}/>}
+    {canCamp && visibleFeature('farm') && <StationFields ed={ed} wp={wp}/>}
     {(!xyz || !ed.index) && <div className="point-transfer">
       <span className="line fill copy" title={wp.teleport ? pointLabel(wp.teleport, relief) : t('editor.tpHint')}>
         {wp.teleport ? (wp.bossName || t('editor.teleportLabel')) + ' · ' + pointLabel(wp.teleport, relief) : t('editor.teleportLabel')}
@@ -396,7 +397,7 @@ export function EditorPanel({ ed, preview }: { ed: Editor; preview: Preview }) {
       <select id="editor-route" disabled={busy || !home} value={saved?.id || ''} aria-label={t('editor.choose')}
         onChange={e => ed.selectRoute(e.target.value)}>
         <option value="" disabled>{t('editor.new')}</option>
-        {(['patrol', 'farm_shiny'] as const).map(purpose => <optgroup key={purpose} label={t('task.' + purpose)}>
+        {(['patrol', 'farm_shiny'] as const).filter(visibleFeature).map(purpose => <optgroup key={purpose} label={t('task.' + purpose)}>
         {routesFor(home?.routes, purpose, home?.atlas.id).map(summary => <option key={summary.id} value={summary.id}>
           {summary.name} · {t('task.' + summary.source)}
         </option>)}
@@ -427,7 +428,7 @@ export function EditorPanel({ ed, preview }: { ed: Editor; preview: Preview }) {
               }}>
                 <option value="ground">{t('editor.groundRoute')}</option>
                 <option value="patrol">{t('editor.xyzPatrol')}</option>
-                <option value="farm_shiny">{t('editor.xyzShiny')}</option>
+                {visibleFeature('farm_shiny') && <option value="farm_shiny">{t('editor.xyzShiny')}</option>}
               </select>
             </Field>}
             {route.spatialVersion && <small>{t('editor.xyzPreview')} {t(route.purpose === 'farm_shiny' ? 'editor.shinyGuide' : 'editor.patrolGuide')}</small>}

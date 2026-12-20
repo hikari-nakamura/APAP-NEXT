@@ -11,6 +11,7 @@ import { history, historyError } from './workflowMemory'
 import { WorkflowPicker } from './WorkflowPicker'
 import { WorkflowRows } from './WorkflowRows'
 import './workflow.css'
+import { visibleFeature } from './visibility'
 
 const fresh = (): Plan => ({ id: crypto.randomUUID(), name: t('wf.mine'), rows: [] })
 export default function Workflow() {
@@ -179,7 +180,9 @@ export default function Workflow() {
             <button className="wf-start" disabled={locked} onClick={() => pick('')}><Plus />{t('wf.add')}</button>
           </>}</div>}
         </div>
-        {blocked && <button className="warning" onClick={() => go('plugins')}>{t('plugins.blocked', { name: t('task.' + blocked.kind) })}</button>}
+        {blocked && (visibleFeature(blocked.kind)
+          ? <button className="warning" onClick={() => go('plugins')}>{t('plugins.blocked', { name: t('task.' + blocked.kind) })}</button>
+          : <span className="warning">{t('plugins.unavailable')}</span>)}
         {showing && <WorkflowPicker depth={branchDepth(plan.rows,target)} rows={all} inside={target} pick={pick} add={add} />}
         {active && flow && (review || flow.left > 0) && <div className="wf-notice" role="status">
           {review ? <>{t('wf.reviewHint')} · {idleRoutes.map(s => s.name).join('、')}

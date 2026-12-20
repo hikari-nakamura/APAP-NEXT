@@ -67,7 +67,7 @@ function Rail({ folded, toggle }: { folded: boolean; toggle: () => void }) {
       </div>
       <div className="rail-group"><span className="group-label">{t('nav.creative')}</span>
         {item('editor', 'lines', Waypoints)}
-        {item('workshop', 'catalog', Boxes)}
+        {!hidden.includes('workshop') && item('workshop', 'catalog', Boxes)}
       </div>
     </nav>
     <div className="rail-footer">

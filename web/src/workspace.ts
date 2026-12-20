@@ -7,6 +7,7 @@ import { usePatrol, useToday } from './map/usePatrol'
 import { initialPlans, savePlans } from './workflowMemory'
 import { appendJobs, type Library } from './workflowPlan'
 import { routesFor } from './routes'
+import { hiddenFeatures, visibleFeature } from './visibility'
 import { useFarmShiny } from './useFarmShiny'
 
 export type Page = 'farm_shiny' | 'farm' | 'dailyChests' | 'tools' | 'plugins' | 'home' | 'map' | 'editor' | 'workflow' | 'history' | 'workshop' | 'settings' | 'diagnostics'
@@ -141,16 +142,19 @@ export function useWorkspaceState() {
   }
   // Save synchronously on edits only. Async workshop imports append to the latest plan.
   const [pluginFocus, setPluginFocus] = useState('')
-  const [disabledPlugins, setDisabled] = useState<string[]>(() => {
+  const [preferences, setDisabled] = useState<string[]>(() => {
     try { return (localStorage.getItem('apap.disabledPlugins') || '').split(',').filter(Boolean) }
     catch { return [] }
   })
+  const disabledPlugins = [...hiddenFeatures, ...preferences]
   function go(next: Page) {
+    if (!visibleFeature(next)) return
     if (next !== 'history') setHighlight(undefined)
     setPage(disabledPlugins.includes(next === 'map' ? 'patrol' : next) ? 'plugins' : next)
   }
   function togglePlugin(kind: string) {
-    const next = disabledPlugins.includes(kind) ? disabledPlugins.filter(k => k !== kind) : [...disabledPlugins, kind]
+    if (!visibleFeature(kind)) return
+    const next = preferences.includes(kind) ? preferences.filter(k => k !== kind) : [...preferences, kind]
     setDisabled(next)
     try { localStorage.setItem('apap.disabledPlugins', next.join(',')) } catch { /* Session only */ }
   }

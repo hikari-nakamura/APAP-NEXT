@@ -6,7 +6,7 @@ import { t } from './text'
 import { Dialog, useAction } from './ui'
 
 const groups = {
-  collect: ['chest', 'daily_chest', 'astraxiom', 'wumi', 'viewpoint', 'reading'],
+  collect: ['chest', 'astraxiom', 'wumi', 'viewpoint', 'reading'],
   play: ['challenge', 'kibo_puzzle', 'repair', 'altar_part', 'other_play'],
   creature: ['kibo', 'refresh_egg', 'fixed_egg'],
 }

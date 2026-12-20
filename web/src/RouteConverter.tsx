@@ -20,12 +20,11 @@ export default function RouteConverter({ locked }: { locked: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const [lines, update] = useState<Line[]>([])
   const [fallback, setFallback] = useState(home?.atlas.id ?? '')
-  const [kind, filter] = useState('')
   const [mapId, filterMap] = useState('')
   const [query, search] = useState('')
   const [done, finish] = useState(false)
   const atlases = home?.atlases ?? []
-  const visible = lines.filter(l => (!kind || (l.farm ? 'farm' : 'patrol') === kind) && (!mapId || l.mapId === mapId)
+  const visible = lines.filter(l => (!mapId || l.mapId === mapId)
     && [l.file, l.name, l.folder, l.saved?.name].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const available = visible.filter(l => !!l.route && !l.saved)
   const ready = available.filter(l => !issue(l))
@@ -34,7 +33,7 @@ export default function RouteConverter({ locked }: { locked: boolean }) {
   const saved = lines.filter(l => l.saved).length
   const title = t('task.convert')
 
-  function resetFilters() { search(''); filter(''); filterMap('') }
+  function resetFilters() { search(''); filterMap('') }
   function check(items: Line[], value: boolean) {
     const rows = new Set(items)
     update(prev => prev.map(l => rows.has(l) ? { ...l, checked: value } : l))
@@ -56,13 +55,15 @@ export default function RouteConverter({ locked }: { locked: boolean }) {
               common.choices = undefined
               common.notes = line.notes.filter(k => k !== 'convert.inferred' && k !== 'convert.manual')
             }
-            next.push(common)
+            if (!line.farm) next.push(common)
           }
         } catch (err) {
           next.push({ name: file.name, folder: '', file: file.name, mapId: '', farm: false,
             notes: [], checked: false, failure: message(err) })
         }
       }
+      if (!next.length) next.push({ name: files[0].name, folder: '', file: files[0].name, mapId: '', farm: false,
+        notes: [], checked: false, error: 'convert.noPatrol' })
       if (next.length === 1 && next[0].route) next[0].checked = true
       resetFilters()
       finish(false)
@@ -130,10 +131,6 @@ export default function RouteConverter({ locked }: { locked: boolean }) {
           <select aria-label={t('atlas.title')} value={mapId} onChange={e => filterMap(e.target.value)}>
             <option value="">{t('convert.maps')}</option>
             {atlases.map(a => <option key={a.id} value={a.id}>{mapName(a.id)}</option>)}
-          </select>
-          <select aria-label={t('convert.types')} value={kind} onChange={e => filter(e.target.value)}>
-            <option value="">{t('convert.types')}</option>
-            <option value="patrol">{t('task.patrol')}</option><option value="farm">{t('task.farm')}</option>
           </select>
         </div>
         <div className="caption">

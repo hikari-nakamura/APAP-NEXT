@@ -5,7 +5,7 @@ import type L from 'leaflet'
 import { LocationIndicator } from './LocationIndicator'
 import {
   ChevronDown, Expand, Focus, Layers, LocateFixed, MapPinned,
-  MapPinPlus, PanelRightClose, PanelRightOpen, RefreshCw, Search, Trash2, X, Zap,
+  MapPinPlus, PanelRightClose, PanelRightOpen, RefreshCw, Search, Trash2, X,
 } from 'lucide-react'
 import { useActive, useRunningMap, useSnapshot } from '../bridge'
 import type { Atlas, Discovery, Point } from '../model'
@@ -23,7 +23,7 @@ import { PointCard, ReviewButtons, usePointCard } from './PointCard'
 import { useAtlasMap } from './useAtlasMap'
 import './discovery.css'
 
-const sources = [{ key: 'patrol', title: t('find.patrol') }, { key: 'farm', title: t('find.farm') }] as const
+const sources = [{ key: 'patrol', title: t('find.patrol') }] as const
 const scopes = [{ key: 'today', title: t('map.today') }, { key: 'all', title: t('history.all') }] as const
 const options = { special: true, egg: true, farmShiny: true, manual: true, image: true, player: true }
 const locatorLayers = { ...defaults, coverage: false, prediction: false, measured: false, rejoin: false, target: false }
@@ -292,10 +292,6 @@ function MapView({ atlas, switchTo, source, setSource }: {
             aria-label={t('discovery.' + kind)} title={t('discovery.' + kind)} aria-pressed={layers[kind]}>
             <DiscoveryIcon kind={kind}/><span>{t('discovery.' + kind)}</span><b>{count(kind)}</b>
           </button>)}
-          <button type="button" className="farmShiny" onClick={() => toggle('farmShiny')} aria-label={t('layer.farmShiny')}
-            title={t('layer.farmShiny')} aria-pressed={layers.farmShiny}>
-            <Zap size={16}/><span>{t('layer.farmShiny')}</span><b>{ready ? local.filter(item => fromFarmShiny(item)).length : '—'}</b>
-          </button>
         </div>
         <IconButton icon={RefreshCw} className="float" label={t('common.refresh')} onClick={today.refresh} />
       </div>
