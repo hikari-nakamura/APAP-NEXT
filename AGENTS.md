@@ -1,31 +1,13 @@
-# APAP-NEXT 开发与协作指南
+# APAP NEXT 开发入口
 
-> 适用于本仓库的所有 AI 编码助手与协作者。改动前请先阅读 `docs/INCEPTION_REPORT.md`、`docs/ARCHITECTURE.md` 与 `docs/ROADMAP.md`。
+本仓库独立实现。以 [立项报告](rules/立项报告.md) 为准，[项目计划书](docs/项目计划书.md) 记录实施情况。工作前先读[开发规范与验收硬门槛](rules/立项报告.md#ai-开发规范与代码验收硬门槛)中的目录职责、九条编码红线和 C1–C10，按改动范围查对应运行约束。公开项目只用于核对可观察行为与接口。
 
-## 四层单向依赖
+- `src/Core` 维护通用执行、帧、导航、数据存储和工坊。系统捕获、输入与急停统一走 `src/Windows`。游戏规则在 `src/Games/AzurPromilia`，目标、进度和完成条件在各自的 `src/Plugins`。桌面与网页只做展示和命令桥接。
+- 贡献者和 AI Agent 新增或修改可自动执行的模块时，必须先读[工作流接入规范](docs/工作流接入规范.md)，按表声明输入、输出和错误范围。模块只报告自身结果，由工作流按用户设置决定失败后是否继续。提交前逐项核对并说明验证结果。
+- 受阻处理与转向估计各只有一份：卡死检测、脱困阶梯、按时序下发按键和多帧确认在 `src/Games/AzurPromilia/Base/`，转向估计是挂在 `GameSession.Calibration` 上的 `TurnCalibration`。玩法只调用并传参，不另写一套。线路带用途：普通线路给巡航和刷闪用，刷闪S 的线路是单独一类，能否运行只在 `RoutePurpose.Accepts` 判定，前端取线路走 `routesFor`。分层见[基础模块](docs/基础模块.md)。
+- 改 `GameSession`/`Positioning`/识别、输入、单位换算或任务进度之前，先查[坑点与约定](docs/坑点与约定.md)：会话的 `acceptTeleport` 与 `BlockedReason`、传送过渡与落点先验、OCR 逐帧不稳、绑定表与键名的边界、转向灵敏度冷启动、每张图各自的比例，都在那里成条。
 
-- `src/Core`：平台通用原语与纯算法（帧槽、Screen Graph、恢复阶梯、排他文本匹配、集中文案、多语种 OCR 词典、轻量工坊），零游戏专有名词、零 Win32、零 UI 依赖。
-- `src/Windows`：全仓库唯一允许调用 Win32 / DXGI / WGC / SendInput / PostMessage / 热键钩子的边界层。
-- `src/Games/AzurPromilia`：单一游戏的共享 HUD、Screen 定义、大小地图定位、地形/高程与战斗信号。
-- `src/Plugins/*`：独立业务插件，仅依赖 `Core` 与对应 `Games/*` 公开接口；插件间禁止互引或私调 Win32。
-- `src/Desktop` 与 `web`：WPF + WebView2 + React/TS/Vite 工作台、配置与 SQLite 历史，不含自动化控制循环。
-
-## C1–C10 一票否决红线
-
-1. **C1 画面即唯一事实**：绝不依赖 `SendInput` / `PostMessage` 的返回值、回执、超时或异常中止任务或取消恢复。
-2. **C2 韧性恢复、禁止全局熔断**：不设全局恢复次数上限，按独立卡点逐级升级恢复，有进展即清零。
-3. **C3 禁止过度抽象**：同类能力未出现 2 个及以上真实实现前，禁止预写单实现 `I*` 接口或 `Manager`/`Service`/`Factory`/`Helper` 胶水层。
-4. **C4 减法优先**：直接删除过时代码，禁止保留 `*_v2`/`Legacy*` 副本。
-5. **C5 纯算法单测、严禁 Mock 剧场**：`tests/Core.Tests` 只测纯算法与数学逻辑，严禁 Mock 窗口、假输入或模拟任务循环。
-6. **C6 热路径零阻塞 I/O**：抓图、识别与控制热路径禁止同步写盘或全量 JSON 序列化；诊断默认关闭，仅内存环形缓冲并支持按需导出。
-7. **C7 独立急停与持键释放**：急停热键与持键看门狗运行在独立高优先级线程，任何退出/失焦路径成对释放全部持键。
-8. **C8 零环境白名单拦截**：禁止写死分辨率、DPI、显卡或系统版本硬性白名单拦截启动。
-9. **C9 集中文案与去免责**：所有用户可见文本集中统一配置（支持 i18n），保持自然简洁、去 AI 味，严禁防御性免责声明或风险推诿措辞。
-10. **C10 多语种资产与 OCR 扩展**：图色模板与 OCR 目标文本按语种隔离与寻址，首版默认 `zh-CN`，保留多语种平滑扩展能力。
-
-## 构建与验证
-
-```powershell
-dotnet build ApapNext.sln
-dotnet run --project tests/Core.Tests/Apap.Core.Tests.csproj --no-build
-```
+- 以当前画面和实测位置判断进展。先重认、再局部修正，必要时重定位或跳过坏点。输入回执只做诊断。人工暂停、停止和急停优先。持键释放独立于帧和 UI。
+- 改动前先查共享实现。按已出现的问题简化逻辑。保持 C# nullable 和 TypeScript strict。界面文案放 `web/src/*zh*.json`，游戏内文字规则放 `content/games/azur-promilia/visual/<语种>`。
+- `tests/` 及前端离线测试只覆盖纯逻辑。识别、页面、输入、恢复用真实画面或授权实机验证，记录证据范围。个人路线、地图底图、截图、运行记录和账号配置不进入版本库或发布包。随库与随包内置的资源目录限于 `content/games/azur-promilia/` 下的 `visual/common/discovery/profile-v1.bin`（更新时核对来源和 `tools/verify.ps1` 的 SHA-256）、`farm_shiny/` 与 `visual/zh-CN/farm_shiny/`（刷闪S 的识别模板，不带字的两张在前者）、`icons/`、`kibo/v1/`、`models/zh-CN/` 和 `tools/verify.ps1` 列出的 19 条默认航线（`routes/`）。`routes/local/` 是只随本机的线路目录，不进仓库，不要把其中的文件加进版本控制，用户数据目录中的同名文件优先覆盖内置资源。
+- 在仓库根目录用 PowerShell 7.4+ 运行 `./tools/build.ps1 -CheckOnly`。去掉参数生成独立发布目录与 ZIP。每次合入前按 [apap-review](.agents/skills/apap-review/SKILL.md) 逐项核查，区分构建、算法、实图与实机结论。

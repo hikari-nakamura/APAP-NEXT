@@ -1,0 +1,445 @@
+{
+  "id": "felis-005",
+  "name": "005 弗利斯城",
+  "mapId": "felis",
+  "mapVersion": "1",
+  "revision": 2,
+  "points": [
+    {
+      "x": 748.2541772,
+      "y": 871.967722,
+      "kind": "takeoff",
+      "radius": 16,
+      "layer": 0,
+      "travel": "ground",
+      "interaction": "TP 起点 · 弗利斯城",
+      "teleport": {
+        "x": 748.2541772,
+        "y": 871.967722
+      },
+      "vertical": {
+        "z": 290.09,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 777.55659634,
+      "y": 884.77522672,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 290.09,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 787.78117889,
+      "y": 948.64623642,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 338.41,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 753.98895674,
+      "y": 973.28639841,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 338.41,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 678.86777557,
+      "y": 961.54673957,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 290.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 628.02938824,
+      "y": 915.96749576,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 1",
+      "vertical": {
+        "z": 290.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 669.22601245,
+      "y": 839.27165281,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 290.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 667.03470265,
+      "y": 747.67490324,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 2",
+      "vertical": {
+        "z": 290.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 740.78046687,
+      "y": 697.82814432,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 313.19,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 797.26571295,
+      "y": 694.29781644,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 3",
+      "vertical": {
+        "z": 313.19,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 886.60394446,
+      "y": 777.4767165,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 4",
+      "vertical": {
+        "z": 313.19,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 970.7386064,
+      "y": 907.5231896,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 5",
+      "vertical": {
+        "z": 271.92,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1110.88155704,
+      "y": 911.71142789,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 6",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1149.49617391,
+      "y": 951.54545372,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1145.4314774,
+      "y": 1016.17412828,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1108.44273913,
+      "y": 1053.5693362,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 7",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 958.4554378,
+      "y": 999.91534223,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 910.08554929,
+      "y": 1008.85767456,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 8",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 901.14321696,
+      "y": 1041.78171631,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1004.79297805,
+      "y": 1119.01095006,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 256.71,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 976.65371839,
+      "y": 1183.48541754,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 242.6,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1007.72484808,
+      "y": 1235.42521643,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 242.6,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1080.53331617,
+      "y": 1213.62905082,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 9",
+      "vertical": {
+        "z": 237.64,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1126.4443884,
+      "y": 1154.73302887,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 10",
+      "vertical": {
+        "z": 237.64,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1160.76175552,
+      "y": 1181.16667652,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 237.64,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1151.93499182,
+      "y": 1258.02357081,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 237.64,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1157.21909729,
+      "y": 1323.87165433,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 11",
+      "vertical": {
+        "z": 237.64,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1199.89841068,
+      "y": 1392.97149505,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 255.77,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1225.04199313,
+      "y": 1499.28132868,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 12",
+      "vertical": {
+        "z": 255.77,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1154.8877445,
+      "y": 1586.44266789,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 13",
+      "vertical": {
+        "z": 270.18,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1099.61470012,
+      "y": 1661.38016074,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 14",
+      "vertical": {
+        "z": 270.18,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1058.15991684,
+      "y": 1649.68778597,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 15",
+      "vertical": {
+        "z": 270.18,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1062.41168948,
+      "y": 1564.12086151,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 270.18,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1116.09031912,
+      "y": 1388.20376835,
+      "kind": "stop",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 270.18,
+        "tolerance": 1
+      }
+    }
+  ],
+  "fences": [],
+  "roads": [],
+  "loop": false,
+  "flight": true,
+  "previewOnly": true,
+  "sourceId": "felis-005",
+  "spatialVersion": 1,
+  "purpose": "patrol"
+}

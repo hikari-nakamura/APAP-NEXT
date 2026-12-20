@@ -1,0 +1,432 @@
+import { useEffect, useRef, useState } from 'react'
+import { AppWindow, Check, FolderOpen, Keyboard, Languages, Map, Monitor, RefreshCw, RotateCcw, Settings2 } from 'lucide-react'
+import { receive, request, useActive, useSnapshot } from './bridge'
+import { ThirdParty } from './Diagnostics'
+import { UpdatePanel } from './UpdatePanel'
+import type { Channel, DeviceOptions, Settings, WindowItem } from './model'
+import { t } from './text'
+import { Blank, Caption, Dialog, Fact, Field, IconButton, notify, Numeric, report, Segments, Switch, useAction, validNumber } from './ui'
+import { useWorkspace } from './workspace'
+import './preferences.css'
+
+const tabs = [
+  { key: 'device', title: t('settings.device'), icon: Monitor },
+  { key: 'keys', title: t('settings.keys'), icon: Keyboard },
+  { key: 'map', title: t('settings.map'), icon: Map },
+  { key: 'general', title: t('settings.general'), icon: Settings2 },
+] as const
+type SectionProps = { settings: Settings; update: (fields: Partial<Settings>) => void }
+
+function Device({ settings, update }: SectionProps) {
+  const [windows, setWindows] = useState<WindowItem[]>([])
+  const [refresh, reload] = useState(0)
+  const { busy, run } = useAction()
+  const { device } = settings
+  const set = (fields: Partial<DeviceOptions>) => update({ device: { ...device, ...fields } })
+  useEffect(() => {
+    let live = true
+    request('windows').then(rows => { if (live) setWindows(rows) }, report)
+    return () => { live = false }
+  }, [refresh])
+  return <>
+    <section className="panel panel-section stack">
+      <Caption>{t('settings.window')}</Caption>
+      <div className="h-stack bottom">
+        <Field label={t('settings.bind')} className="fill">
+          <select value={device.windowId} onChange={e => {
+            const windowId = Number(e.target.value)
+            const match = windows.find(win => win.windowId === windowId)
+            set({ windowId, processName: match?.processName ?? device.processName })
+          }}>
+            <option value={0}>{t('settings.autoWindow')}</option>
+            {device.windowId > 0 && !windows.some(win => win.windowId === device.windowId) &&
+              <option value={device.windowId}>{t('settings.oldWindow', { id: device.windowId })}</option>}
+            {windows.map(win => <option key={win.windowId} value={win.windowId}>{t('settings.windowTitle', {
+              title: win.title, process: win.processName, w: win.width, h: win.height,
+            })}</option>)}
+          </select>
+        </Field>
+        <IconButton label={t('settings.chooseWindow')} icon={RefreshCw} onClick={() => reload(n => n + 1)} />
+      </div>
+      <div className="two">
+        <Field label={t('settings.process')} help={t('settings.windowHelp')}>
+          <input value={device.processName} onChange={e => set({ processName: e.target.value, windowId: 0 })} />
+        </Field>
+        <Field label={t('settings.capture')} help={t('settings.captureHelp')}>
+          <select value={device.capture} onChange={e => set({ capture: e.target.value as DeviceOptions['capture'] })}>
+            {['auto', 'wgc', 'dxgi', 'gdi', 'printWindow'].map(key =>
+              <option key={key} value={key}>{t('capture.' + key)}</option>)}
+          </select>
+        </Field>
+      </div>
+      <Switch label={t('settings.showPreview')} help={t('settings.previewHelp')} checked={settings.showPreview}
+        onChange={showPreview => update({ showPreview })} />
+    </section>
+    <section className="panel panel-section stack">
+      <Caption>{t('settings.cpuTitle')}</Caption>
+      <Switch label={t('settings.cpuExclude')} help={t('settings.cpuExcludeHelp')} checked={settings.excludeFirstCore}
+        onChange={excludeFirstCore => update({ excludeFirstCore })} />
+      <Field label={t('settings.cpuPriority')} help={t('settings.cpuPriorityHelp')}>
+        <select value={settings.gamePriority} onChange={e => update({ gamePriority: e.target.value as Settings['gamePriority'] })}>
+          {(['original', 'idle', 'belowNormal', 'normal', 'aboveNormal', 'high'] as const).map(value =>
+            <option key={value} value={value}>{t('settings.cpuLevel.' + value)}</option>)}
+        </select>
+      </Field>
+    </section>
+    <section className="panel panel-section stack">
+      <Switch label={t('settings.autoElevate')} help={t('settings.elevateHelp')} checked={settings.autoElevate}
+        onChange={autoElevate => update({ autoElevate })} />
+      <Switch label={t('settings.restart')} help={t('settings.restartHelp')} checked={settings.autoRestart}
+        onChange={autoRestart => update({ autoRestart })} />
+      <div className="h-stack bottom">
+        <Field label={t('settings.path')} className="fill">
+          <input value={settings.gameExe} readOnly placeholder={t('settings.gamePath')} />
+        </Field>
+        <button className="button" disabled={busy} onClick={() => run(async () => {
+          const gameExe = await request('chooseExe')
+          if (gameExe) update({ gameExe })
+        })}><FolderOpen size={16} />{t('settings.chooseExe')}</button>
+      </div>
+    </section>
+  </>
+}
+
+const codeMap: Record<string, string> = {
+  Space: 'Space',
+  Escape: 'Escape',
+  Tab: 'Tab',
+  Backspace: 'Backspace',
+  Enter: 'Enter',
+  CapsLock: 'CapsLock',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  End: 'End',
+  Home: 'Home',
+  ArrowLeft: 'Left',
+  ArrowUp: 'Up',
+  ArrowRight: 'Right',
+  ArrowDown: 'Down',
+  Insert: 'Insert',
+  Delete: 'Delete',
+  Pause: 'Pause',
+  ShiftLeft: 'Shift',
+  ShiftRight: 'RShift',
+  ControlLeft: 'Ctrl',
+  ControlRight: 'RCtrl',
+  AltLeft: 'Alt',
+  AltRight: 'RAlt',
+  Semicolon: ';',
+  Equal: '=',
+  Comma: ',',
+  Minus: '-',
+  Period: '.',
+  Slash: '/',
+  Backquote: '`',
+  BracketLeft: '[',
+  Backslash: '\\',
+  BracketRight: ']',
+  Quote: "'",
+}
+const modifierKeyNames = new Set(['Shift', 'RShift', 'Ctrl', 'RCtrl', 'Alt', 'RAlt'])
+
+function captureKeyName(event: KeyboardEvent): string | undefined {
+  const { code, key } = event
+  if (code in codeMap) return codeMap[code]
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5)
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code
+  if (/^[a-zA-Z0-9]$/.test(key)) return key.toUpperCase()
+  if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(key)) return key.toUpperCase()
+  return undefined
+}
+
+function KeyCapture({ value, onChange, hotkey = false }: {
+  value: string; onChange: (key: string) => void; hotkey?: boolean
+}) {
+  const [listening, setListening] = useState(false)
+  useEffect(() => {
+    if (!listening) return
+    function onKeyDown(event: KeyboardEvent) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.repeat) return
+      if (hotkey && event.code === 'Escape') {
+        setListening(false)
+        return
+      }
+      const next = captureKeyName(event)
+      if (!next || (hotkey && modifierKeyNames.has(next))) {
+        notify(t('settings.keyUnsupported'))
+        return
+      }
+      if (hotkey && next === 'F12') {
+        notify(t('settings.stopKeyReserved'))
+        return
+      }
+      onChange(next)
+      setListening(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [listening, hotkey, onChange])
+
+  return <button type="button" className={'key-capture' + (listening ? ' listening' : '')}
+    aria-pressed={listening}
+    onClick={() => setListening(active => !active)}
+    onBlur={() => setListening(false)}>
+    {listening ? <span className="key-prompt"><i className="key-pulse" />{t(hotkey ? 'settings.stopKeyCancel' : 'settings.keyPress')}</span>
+      : <>
+        <kbd className="key-badge">{value || t('settings.neutral')}</kbd>
+        <span className="key-hint">{t('settings.keyClick')}</span>
+      </>}
+  </button>
+}
+function Keys({ settings, update }: SectionProps) {
+  const { device, bindings } = settings
+  return <>
+    <section className="panel panel-section stack">
+      <Caption>{t('settings.input')}</Caption>
+      <p>{t('settings.inputHelp')}</p>
+      <div className="three">
+        {(Object.keys(device.input) as (keyof DeviceOptions['input'])[]).map(key =>
+          <Field key={key} label={t('input.' + key)}>
+            <select value={device.input[key]} onChange={e => update({
+              device: { ...device, input: { ...device.input, [key]: e.target.value as Channel } },
+            })}>
+              <option value="sendInput">{t('input.sendInput')}</option>
+              <option value="postMessage">{t('input.postMessage')}</option>
+            </select>
+          </Field>)}
+        <Field label={t('settings.stop')}>
+          <KeyCapture value={device.stopKey} hotkey onChange={stopKey => update({ device: { ...device, stopKey } })} />
+        </Field>
+      </div>
+    </section>
+    <section className="panel panel-section stack">
+      <Caption>{t('settings.binding')}</Caption>
+      <p>{t('settings.keyHelp')}</p>
+      <div className="three">
+        {Object.entries(bindings).map(([key, value]) => <Field key={key} label={t('key.' + key)}>
+          <KeyCapture value={value} onChange={next => update({ bindings: { ...bindings, [key]: next } })} />
+        </Field>)}
+      </div>
+    </section>
+  </>
+}
+
+const limits = {
+  turnPixelsPerDegree: { min: 0.1, max: 100 },
+  moveMetersPerSecond: { min: 0.5, max: 100 },
+  miniPixelsPerMeter: { min: 0.01, max: 100 },
+  routeRetries: { min: 0, max: 5, step: 1 },
+  reviewMeters: { min: 10, max: 1000, step: 1 },
+  switchSeconds: { min: 1.8, max: 12, step: 0.1 },
+}
+const scales = Object.keys(limits) as (keyof typeof limits)[]
+const riseLimits = { min: 0, max: 100 }
+
+function partyIssue(settings: Settings) {
+  if (!settings.switchParty) return ''
+  const keys = new Set(settings.partyKeys.split(/[,，\s]+/).filter(Boolean))
+  if (keys.size < 2 || [...keys].some(key => !/^[1-4]$/.test(key))) return 'settings.partyInvalid'
+  if ([settings.device.stopKey, ...Object.values(settings.bindings)].some(key => keys.has(key)))
+    return 'settings.partyConflict'
+  return ''
+}
+
+function PatrolOptions({ settings, update }: SectionProps) {
+  const issue = partyIssue(settings)
+  return <section className="panel panel-section stack">
+    <Caption>{t('settings.patrol')}</Caption>
+    <small>{t('settings.spatialFlightHelp')}</small>
+    <Segments label={t('settings.flightMode')}
+      items={[{ key: 'fast', title: t('settings.fastFlight') }, { key: 'precise', title: t('settings.preciseFlight') }]}
+      value={settings.preciseFlight ? 'precise' : 'fast'} onChange={mode => update({ preciseFlight: mode === 'precise' })} />
+    <div className="two">
+      <Field label={t('settings.takeoffRise')} help={t('settings.takeoffRiseHelp')}>
+        <input type="number" step="any" {...riseLimits} value={settings.takeoffRise ?? ''}
+          aria-invalid={settings.takeoffRise != null && !validNumber(settings.takeoffRise, riseLimits)}
+          onChange={({ target }) => update({ takeoffRise: target.value === '' ? null : target.valueAsNumber })} />
+      </Field>
+      <Field label={t('settings.airTeleportRise')} help={t('settings.airTeleportRiseHelp')}>
+        <input type="number" step="any" {...riseLimits} value={settings.airTeleportRise ?? ''}
+          aria-invalid={settings.airTeleportRise != null && !validNumber(settings.airTeleportRise, riseLimits)}
+          onChange={({ target }) => update({ airTeleportRise: target.value === '' ? null : target.valueAsNumber })} />
+      </Field>
+    </div>
+    <div className="two">
+      <Field label={t('settings.routeRetries')} help={t('settings.retriesHelp')}>
+        <Numeric value={settings.routeRetries} {...limits.routeRetries} onChange={routeRetries => update({ routeRetries })} />
+      </Field>
+      <Field label={t('settings.reviewMeters')} help={t('settings.reviewHelp')}>
+        <Numeric value={settings.reviewMeters} {...limits.reviewMeters} onChange={reviewMeters => update({ reviewMeters })} />
+      </Field>
+    </div>
+    <Switch label={t('settings.switchParty')} help={t('settings.switchHelp')} checked={settings.switchParty}
+      onChange={switchParty => update({ switchParty })} />
+    <div className="two">
+      <Field label={t('settings.switchSeconds')} help={t('settings.secondsHelp')}>
+        <Numeric value={settings.switchSeconds} {...limits.switchSeconds} onChange={switchSeconds => update({ switchSeconds })} />
+      </Field>
+      <Field label={t('settings.partyKeys')} help={t('settings.partyHelp')}>
+        <input value={settings.partyKeys} aria-invalid={!!issue} maxLength={32}
+          onChange={e => update({ partyKeys: e.target.value })} />
+        {issue && <small role="alert" className="field-error">{t(issue)}</small>}
+      </Field>
+    </div>
+  </section>
+}
+
+function TurnStatus() {
+  const value = useSnapshot()?.learnedTurn
+  const active = useActive()
+  const { run, busy } = useAction()
+  return <div className="h-stack">
+    <small className="fill">{value == null ? t('settings.turnLearning') : t('settings.turnLearned', { n: value.toFixed(2) })}</small>
+    {value != null && <button className="link" disabled={active || busy}
+      onClick={() => run(async () => { receive(await request('resetTurn')) })}>
+      <RotateCcw size={14}/>{t('settings.turnReset')}
+    </button>}
+  </div>
+}
+
+function Calibration({ settings, update }: SectionProps) {
+  const { home, showMapDialog, scrollToAtlas } = useWorkspace()
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!scrollToAtlas.current || !panel.current) return
+    panel.current.scrollIntoView({ block: 'start' })
+    scrollToAtlas.current = false
+  }, [home, scrollToAtlas])
+  if (!home) return null
+  const { atlas } = home
+  return <>
+    <PatrolOptions settings={settings} update={update} />
+    <section ref={panel} className="panel panel-section stack">
+      <Caption side={<span className="tag">{t(atlas.hasImage ? 'atlas.loaded' : 'atlas.empty')}</span>}>
+        {t('atlas.title')}
+      </Caption>
+      <div className="stat-grid">
+        <Fact label={t('atlas.id')}>{atlas.id}</Fact>
+        <Fact label={t('atlas.version')}>{atlas.version}</Fact>
+        <Fact label={t('atlas.size')}>{t('unit.pixels', { width: atlas.width, height: atlas.height })}</Fact>
+        <Fact label={t('atlas.ratio')}>{atlas.metersPerPixel}</Fact>
+        <Fact label={t('atlas.bounds')}>{t('atlas.boundsInfo', {
+          width: (atlas.width * atlas.metersPerPixel).toFixed(1), height: (atlas.height * atlas.metersPerPixel).toFixed(1),
+        })}</Fact>
+      </div>
+      <div className="h-stack">
+        <button className="button primary" onClick={() => showMapDialog('download')}>{t('atlas.download')}</button>
+        <button className="button" onClick={() => showMapDialog('import')}>{t(atlas.hasImage ? 'atlas.replace' : 'atlas.import')}</button>
+        <button className="button" onClick={() => showMapDialog('calibrate')}>{t('atlas.calibrate')}</button>
+      </div>
+    </section>
+    <section className="panel panel-section stack">
+      <Caption>{t('settings.mapScale')}</Caption>
+      <div className="three">
+        <Field label={t('settings.sensitivity')}>
+          <Numeric value={settings.turnPixelsPerDegree} {...limits.turnPixelsPerDegree} onChange={turnPixelsPerDegree => update({ turnPixelsPerDegree })} />
+        </Field>
+        <Field label={t('settings.moveSpeed')}>
+          <Numeric value={settings.moveMetersPerSecond} {...limits.moveMetersPerSecond} onChange={moveMetersPerSecond => update({ moveMetersPerSecond })} />
+        </Field>
+        <Field label={t('settings.miniRatio')} help={t('settings.miniRatioHelp')}>
+          <Numeric value={settings.miniPixelsPerMeter} {...limits.miniPixelsPerMeter} onChange={miniPixelsPerMeter => update({ miniPixelsPerMeter })} />
+        </Field>
+      </div>
+      <TurnStatus/>
+    </section>
+  </>
+}
+function General({ settings, update }: SectionProps) {
+  const { home } = useWorkspace()
+  const { run, busy } = useAction()
+  return <>
+    <UpdatePanel />
+    <section className="panel panel-section stack">
+      <Caption><span className="h-stack"><Languages size={17} />{t('settings.language')}</span></Caption>
+      <div className="two">
+        <Field label={t('settings.ui')}><select disabled value={settings.uiLocale}>
+          <option value="zh-CN">{t('settings.zhCN')}</option>
+        </select></Field>
+        <Field label={t('settings.game')} help={t('settings.gameHelp')}>
+          <select value={settings.gameLocale} onChange={e => update({ gameLocale: e.target.value })}>
+            <option value="zh-CN">{t('settings.zhCN')}</option>
+          </select>
+        </Field>
+      </div>
+      <Field label={t('settings.ocrEngine')} help={t('settings.ocrEngineHelp')}>
+        <select value={settings.ocrEngine} onChange={e => update({ ocrEngine: e.target.value as Settings['ocrEngine'] })}>
+          <option value="windows">{t('settings.ocrWindows')}</option>
+          <option value="hybrid">{t('settings.ocrHybrid')}</option>
+          <option value="onnx">{t('settings.ocrOnnx')}</option>
+        </select>
+      </Field>
+    </section>
+    <section className="panel panel-section stack">
+      <Caption>{t('settings.catalog')}</Caption>
+      <Field label={t('settings.catalogUrl')} help={t('settings.urlTip')}>
+        <input type="url" placeholder={t('settings.urlPlaceholder')} value={settings.catalogUrl}
+          onChange={e => update({ catalogUrl: e.target.value })} />
+      </Field>
+    </section>
+    <section className="panel panel-section stack">
+      <Caption side={<button className="link" disabled={busy} onClick={() => run(() => request('openData'))}>
+        <FolderOpen size={15} />{t('diagnostics.openData')}
+      </button>}>{t('settings.devicePath')}</Caption>
+      <p className="copy">{home?.dataRoot}</p>
+      <ThirdParty />
+    </section>
+  </>
+}
+
+export default function Preferences() {
+  const { home, saveSettings, savingSettings, tab, setTab, settingsEdits, setSettingsEdits } = useWorkspace()
+  const draft = home && { ...home.settings, ...settingsEdits }
+  const { run } = useAction()
+  const [cpuConsent, setCpuConsent] = useState(false)
+  const active = useActive()
+  const dirty = !!settingsEdits
+  const warnCore = !!(draft?.excludeFirstCore && !home?.settings.excludeFirstCore)
+  const warnHigh = draft?.gamePriority === 'high' && home?.settings.gamePriority !== 'high'
+  const persist = () => {
+    if (!draft || active || savingSettings || invalid) return
+    setCpuConsent(false)
+    run(async () => {
+      await saveSettings(draft, true)
+      notify(t('common.saved'))
+    })
+  }
+  const invalid = draft && (!!partyIssue(draft) || scales.some(key => !validNumber(draft[key], limits[key]))
+    || [draft.takeoffRise, draft.airTeleportRise].some(v => v != null && !validNumber(v, riseLimits)))
+  const Section = { device: Device, keys: Keys, map: Calibration, general: General }[tab]
+  return <div className="page preferences">
+    <div className="toolbar">
+      <Segments label={t('settings.tabs')} items={tabs} value={tab} onChange={setTab} />
+    </div>
+    {home && draft ? <>
+      <div className="page-scroll fill stack" key={tab}>
+        {active && <div className="warning">{t('settings.running')}</div>}
+        <Section settings={draft} update={changed => setSettingsEdits(current => ({ ...current, ...changed }))} />
+      </div>
+      <div className="actions">
+        {invalid ?
+          <button className="link danger" onClick={() => setTab('map')}>{t('settings.invalidScale')}</button> :
+          <small className="fill">{t(dirty ? 'settings.unsaved' : 'settings.noChanges')}</small>}
+        <button className="button" disabled={savingSettings || !dirty} onClick={() => setSettingsEdits(undefined)}>
+          <RotateCcw size={15} />{t('common.reset')}
+        </button>
+        <button className="button primary" disabled={savingSettings || active || invalid || !dirty} onClick={() => { if (warnCore || warnHigh) setCpuConsent(true); else persist() }}><Check size={16} />{t('settings.save')}</button>
+      </div>
+      {cpuConsent && <Dialog title={t('settings.cpuConfirm')} close={() => setCpuConsent(false)}
+        footer={<>
+          <button className="button" onClick={() => setCpuConsent(false)}>{t('common.cancel')}</button>
+          <button className="button primary" disabled={active || savingSettings} onClick={persist}>{t('settings.save')}</button>
+        </>}>
+        {warnCore && <p>{t('settings.cpuWarnCore')}</p>}
+        {warnHigh && <p>{t('settings.cpuWarnHigh')}</p>}
+      </Dialog>}
+    </> : <div className="panel fill"><Blank icon={AppWindow}
+      title={t('shell.desktopOnly')} text={t('shell.offline')} /></div>}
+  </div>
+}

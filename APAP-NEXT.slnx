@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Core/Core.csproj" />
+    <Project Path="src/Windows/Windows.csproj" />
+    <Project Path="src/Games/AzurPromilia/AzurPromilia.csproj" />
+    <Project Path="src/Plugins/Patrol/Patrol.csproj" />
+    <Project Path="src/Plugins/Farm/Farm.csproj" />
+    <Project Path="src/Plugins/Rewards/Rewards.csproj" />
+    <Project Path="src/Plugins/Home/Home.csproj" />
+    <Project Path="src/Plugins/DailyChests/DailyChests.csproj" />
+    <Project Path="src/Plugins/ShinyFarm/ShinyFarm.csproj" />
+    <Project Path="src/Desktop/Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/VisionInspector/VisionInspector.csproj" />
+    <Project Path="tools/DiscoveryCheck/DiscoveryCheck.csproj" />
+    <Project Path="tools/DailyChestsCheck/DailyChestsCheck.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Algorithms.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,131 @@
+.discoveries { height: 100%; display: flex; min-height: 0; }
+.findings-map { flex: 1; --space: 12px; }
+.findings-map .float, .findings-map .segments {
+  background: var(--float); box-shadow: var(--shadow), 0 4px 15px #061d2f18; border-radius: 20px;
+}
+.findings-toolbar, .findings-filters { display: flex; align-items: center; gap: 8px; position: absolute; left: 12px; }
+.findings-toolbar { top: 12px; right: 12px; z-index: 4; pointer-events: none; }
+.findings-toolbar > :not(.fill) { pointer-events: auto; }
+.findings-filters { top: 58px; z-index: 2; flex-wrap: wrap; right: 12px; pointer-events: none; }
+.findings-filters > * { pointer-events: auto; }
+.findings-toolbar .icon-button.float, .findings-filters .icon-button.float { width: 37px; height: 37px; }
+.findings-toolbar .layer-toggle, .finding-search, .findings-atlas {
+  display: flex; align-items: center; gap: 5px; padding-inline: 12px; height: 37px; font-size: 13px;
+}
+.findings-toolbar .layer-toggle[aria-expanded=true] { color: var(--green-text); background: var(--active); }
+.findings-atlas { color: var(--green-text); padding-right: 9px; }
+.findings-atlas select, .finding-search input:not([type=checkbox],[type=radio]) {
+  border: 0; min-height: 25px; width: auto; color: var(--ink); font-size: 13px; padding: 0 3px; background: transparent;
+}
+.findings-atlas select { font-weight: 600; }
+.finding-search { padding-right: 3px; gap: 0; }
+.finding-search input:not([type=checkbox],[type=radio]) { width: 145px; }
+.findings-toolbar .layer-menu { border-radius: 16px; }
+.findings-filters .segments { width: auto; height: 37px; padding: 3px; }
+.findings-filters .segments button { min-height: 0; height: 100%; padding-inline: 14px; border-radius: 16px; flex: none; }
+.findings-filters .segments button[aria-pressed=true] { background: var(--accent); color: white; box-shadow: none; }
+.finding-chips { display: flex; align-items: center; height: 37px; padding: 3px; gap: 3px; }
+.finding-chips button { display: flex; align-items: center; gap: 5px; height: 100%; padding-inline: 10px; border-radius: 16px; font-size: 12px; }
+.finding-chips button b { color: var(--green-text); }
+.finding-chips button[aria-pressed=true] { background: var(--wash); }
+.finding-chips button[aria-pressed=false] { opacity: .55; text-decoration: line-through; }
+.finding-chips button:hover { background: var(--hover); }
+.findings-map .map-controls { padding: 3px; gap: 3px; }
+.findings-map .map-controls button { border-radius: 50%; }
+.findings-map .map-info > span { min-height: 29px; display: grid; place-items: center; border-radius: 20px; box-shadow: var(--shadow); }
+.findings-map .map-info .map-coords { min-width: 120px; font: 12px Consolas, monospace; }
+.findings-empty, .findings-warning { position: absolute; padding: 8px 16px; font-size: 12px; z-index: 1; }
+.findings-empty { left: 50%; transform: translateX(-50%); bottom: 51px; text-align: center; pointer-events: none; }
+.findings-warning { left: 12px; top: 106px; color: var(--amber); }
+.findings-panel {
+  width: clamp(300px, 28vw, 400px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border-left: 1px solid var(--stroke);
+}
+.findings-panel-head {
+  flex: none;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--stroke);
+  background: var(--panel);
+}
+.findings-panel-head .caption { flex-wrap: nowrap; }
+.findings-panel-head .link { font-size: 12px; gap: 4px; }
+.findings-panel-controls { display: grid; gap: 8px; }
+.findings-panel-controls .segments { width: 100%; }
+.finding-category-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.finding-category-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--sub);
+  background: var(--muted);
+  border: 1px solid transparent;
+}
+.finding-category-tabs button .discovery-icon { width: 14px; height: 14px; }
+.finding-category-tabs button svg { width: 14px; height: 14px; }
+.finding-category-tabs button b { font-size: 11px; color: var(--dim); }
+.finding-category-tabs button:hover { background: var(--hover); color: var(--ink); }
+.finding-category-tabs button[aria-selected="true"] {
+  background: var(--active);
+  color: var(--green-text);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  font-weight: 550;
+}
+.finding-category-tabs button[aria-selected="true"] b { color: var(--green-text); }
+.findings-panel-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.findings-panel-status { display: block; padding: 24px 16px; text-align: center; }
+.finding-list { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.finding-item { border: 1px solid var(--stroke); border-radius: 16px; overflow: hidden; scroll-margin: 10px; }
+.finding-item > .review-actions { padding: 0 11px 10px; }
+.finding-item.expanded { border-color: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 15%, transparent); }
+.finding-item.expanded { background: var(--active); }
+.finding-row-bar { display: flex; align-items: center; min-width: 0; }
+.finding-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  text-align: left;
+  color: var(--ink);
+}
+.finding-row:hover { background: var(--hover); }
+.finding-item.expanded > .finding-row-bar .finding-row { background: var(--active); }
+.finding-row > .discovery-icon { width: 22px; height: 22px; }
+.finding-row-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.finding-row-text strong { font-size: 13px; color: var(--ink); }
+.finding-row-text small { font-size: 11.5px; color: var(--sub); white-space: normal; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
+.finding-row-chevron { color: var(--dim); transition: transform .15s; }
+.finding-item.expanded .finding-row-chevron { transform: rotate(180deg); color: var(--green-text); }
+.finding-row-delete { margin-right: 6px; width: 30px; height: 30px; flex: none; }
+.finding-item-body .kibo-evidence .evidence-photo { min-height: 140px; }
+.finding-item-body { border-top: 1px solid var(--stroke); background: var(--panel); }
+.finding-item-body .finding-detail { padding: 14px 16px 18px; gap: 10px; }
+@container (min-width: 1130px) {
+  .findings-filters { top: 12px; left: 365px; right: 190px; }
+}
+@container (max-width: 590px) {
+  .finding-chips button span { display: none; }
+  .finding-chips button { padding-inline: 8px; }
+  .finding-search input:not([type=checkbox],[type=radio]) { width: 90px; }
+  .findings-toolbar, .findings-filters { gap: 5px; }
+}
+@container (max-width: 475px) {
+  .finding-search { position: absolute; top: 89px; }
+  .findings-warning { top: 145px; }
+}
+.findings-panel-head .caption .segments { flex: 1; }

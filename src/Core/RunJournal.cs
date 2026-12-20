@@ -1,0 +1,382 @@
+using System.Threading.Channels;
+using Microsoft.Data.Sqlite;
+
+namespace Apap.Core;
+
+public sealed record HistoryRow(long Id, DateTimeOffset Time, string Plugin, string RouteName, string Status,
+    int GoalIndex, int GoalCount, long DurationMs, string RouteId = "", string MapId = "", string Reason = "",
+    int CompletedActions = 0);
+public sealed record Discovery(long Id, DateTimeOffset Time, string Kind, WorldPoint Position,
+    string MapId, string Source, string Detail, string? Review = null, string Plugin = "");
+public sealed record ResultPage<T>(long Total, IReadOnlyList<T> Items);
+public sealed record DiscoveryProof(string Track, string[] Peers, long FirstMs, long LastMs,
+    WorldPoint? FirstPoint, WorldPoint? LastPoint, string? Image = null, WorldPoint? Origin = null, bool Unlocated = false);
+public readonly record struct TrackPoint(double X, double Y, bool Pulse = false);
+public sealed record TrackPage(IReadOnlyList<TrackPoint> Points, long? Before);
+/// <summary>One writer. The control loop hands off only changes in progress and sparse measured samples.</summary>
+public sealed partial class RunJournal : IAsyncDisposable
+{
+    private readonly string _connection;
+    private readonly RecentLog _log;
+    private readonly Channel<Action<SqliteConnection>> _pending = Channel.CreateBounded<Action<SqliteConnection>>(
+        new BoundedChannelOptions(2048) { SingleReader = true, AllowSynchronousContinuations = false });
+    private readonly Task _writer;
+    // Only the execution worker changes these totals. A following round sees queued writes immediately.
+    private readonly Dictionary<string, (DateOnly Day, int Count, long LastMs)> _completed = new();
+
+    public string DirectoryPath { get; }
+    public Func<long, bool>? IsNewDiscovery { get; init; }
+
+    public RunJournal(string directory, RecentLog log)
+    {
+        _log = log;
+        DirectoryPath = Directory.CreateDirectory(directory).FullName;
+        _connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(directory, "runs.sqlite3"), DefaultTimeout = 3
+        }.ToString();
+        using var db = Open();
+        Execute(db, """
+            PRAGMA journal_mode=WAL;
+            PRAGMA journal_size_limit=8388608;
+            CREATE TABLE IF NOT EXISTS module_log (attempt INTEGER PRIMARY KEY, flow TEXT, payload TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS module_flow ON module_log(flow, attempt);
+            CREATE TABLE IF NOT EXISTS runs (
+                id INTEGER PRIMARY KEY, started INTEGER NOT NULL, plugin TEXT NOT NULL,
+                label TEXT NOT NULL, status TEXT NOT NULL, goal INTEGER NOT NULL DEFAULT 0,
+                total INTEGER NOT NULL, duration INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS samples (
+                id INTEGER PRIMARY KEY, run INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS runs_plugin_id ON runs(plugin,id);
+            CREATE INDEX IF NOT EXISTS sample_run ON samples(run,id);
+            CREATE TABLE IF NOT EXISTS discoveries (
+                id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind TEXT NOT NULL,
+                x REAL NOT NULL, y REAL NOT NULL, map TEXT NOT NULL, origin TEXT NOT NULL, note TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS discovery_map_kind_time ON discoveries(map,kind,time);
+            CREATE INDEX IF NOT EXISTS discovery_origin ON discoveries(origin);
+            CREATE TABLE IF NOT EXISTS discovery_review (
+                id INTEGER PRIMARY KEY REFERENCES discoveries(id) ON DELETE CASCADE, state TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS discovery_quality (id INTEGER PRIMARY KEY REFERENCES discoveries(id) ON DELETE CASCADE,
+                rank INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS discovery_proof (
+                id INTEGER PRIMARY KEY REFERENCES discoveries(id) ON DELETE CASCADE, track TEXT NOT NULL, proof TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS proof_track ON discovery_proof(track);
+            CREATE TABLE IF NOT EXISTS cycles (
+                name TEXT NOT NULL, day TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(name,day));
+            CREATE TABLE IF NOT EXISTS line_events (
+                id INTEGER PRIMARY KEY, time INTEGER NOT NULL, scope TEXT NOT NULL, line TEXT NOT NULL,
+                kind TEXT NOT NULL, note TEXT NOT NULL, x REAL, y REAL, image TEXT NOT NULL, state TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS line_events_scope ON line_events(scope,kind,state,time);
+            DROP TABLE IF EXISTS held_lines;
+            CREATE TABLE IF NOT EXISTS completions (
+                run INTEGER NOT NULL, goal INTEGER NOT NULL, subject TEXT NOT NULL, day TEXT NOT NULL, at_ms INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS completions_run ON completions(run);
+            CREATE INDEX IF NOT EXISTS completions_day ON completions(day);
+            CREATE TABLE IF NOT EXISTS batches (
+                id INTEGER NOT NULL, plugin TEXT NOT NULL, started INTEGER NOT NULL, selection TEXT NOT NULL,
+                closed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(id,plugin));
+            CREATE TABLE IF NOT EXISTS batch_plans (
+                batch INTEGER NOT NULL, slot INTEGER NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY(batch,slot));
+            UPDATE batches SET closed=2 WHERE closed=0;
+            UPDATE runs SET status='task.interrupted' WHERE status='task.running';
+            -- The farm batch used to be called farm, before the farm task arrived.
+            UPDATE line_events SET scope='farm_shiny' WHERE scope='farm';
+            UPDATE discoveries SET origin='farm_shiny:' || substr(origin, 6) WHERE origin LIKE 'farm:%';
+            UPDATE line_events SET note='farmShiny.hit.' || substr(note, 10) WHERE note LIKE 'farm.hit.%';
+            UPDATE discoveries SET note='farmShiny.hit.' || substr(note, 10) WHERE note LIKE 'farm.hit.%';
+            """);
+        // Existing installations keep their runs and samples. New rows carry stable route and map identities.
+        foreach (var column in new[] { "route_id", "map_id", "reason" })
+        {
+            using var check = Query(db, "SELECT count(*) FROM pragma_table_info('runs') WHERE name=$0", column);
+            if ((long)check.ExecuteScalar()! == 0)
+                Execute(db, $"ALTER TABLE runs ADD COLUMN {column} TEXT NOT NULL DEFAULT ''");
+        }
+        foreach (var column in new[] { "pulse", "seq" })
+        {
+            using var check = Query(db, "SELECT count(*) FROM pragma_table_info('samples') WHERE name=$0", column);
+            if ((long)check.ExecuteScalar()! == 0)
+                Execute(db, $"ALTER TABLE samples ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0");
+        }
+        foreach (var column in new[] { "batch", "slot", "iteration", "retry" })
+        {
+            using var check = Query(db, "SELECT count(*) FROM pragma_table_info('runs') WHERE name=$0", column);
+            if ((long)check.ExecuteScalar()! == 0)
+                Execute(db, $"ALTER TABLE runs ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0");
+        }
+        Execute(db, "CREATE INDEX IF NOT EXISTS runs_batch ON runs(plugin,batch,id)");
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        using (var counts = Query(db, """
+            SELECT subject, sum(day=$0), max(at_ms) FROM completions WHERE day >= $1 GROUP BY subject
+            """, today.ToString("O"), today.AddDays(-1).ToString("O")))
+        using (var rows = counts.ExecuteReader())
+            while (rows.Read()) _completed[rows.GetString(0)] = (today, rows.GetInt32(1), rows.GetInt64(2));
+        _writer = Task.Run(WriteLoop);
+    }
+
+    private SqliteConnection Open()
+    {
+        var db = new SqliteConnection(_connection);
+        db.Open();
+        Execute(db, "PRAGMA foreign_keys = ON;");
+        return db;
+    }
+
+    private static SqliteCommand Query(SqliteConnection db, string sql, params object?[] args)
+    {
+        var command = db.CreateCommand();
+        command.CommandText = sql;
+        for (int i = 0; i < args.Length; i++) command.Parameters.AddWithValue("$" + i, args[i] ?? DBNull.Value);
+        return command;
+    }
+
+    private static void Execute(SqliteConnection db, string sql, params object?[] args)
+    {
+        using var command = Query(db, sql, args);
+        command.ExecuteNonQuery();
+    }
+
+    private async Task WriteLoop()
+    {
+        using var db = Open();
+        await foreach (var write in _pending.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            try { write(db); }
+            catch (SqliteException error) { _log.Add("storage.writeFailed", error.SqliteErrorCode.ToString()); }
+        }
+    }
+
+    private void Enqueue(Action<SqliteConnection> write)
+    {
+        if (!_pending.Writer.TryWrite(write)) _log.Add("storage.backlog");
+    }
+
+    public ModuleLog[] FlowLogs(Guid flow, int page)
+    {
+        using var db = Open();
+        using var command = Query(db, """
+            SELECT payload FROM module_log WHERE flow=$0 ORDER BY attempt LIMIT 51 OFFSET $1
+            """, flow.ToString(), Math.Max(0L, page) * 50);
+        using var reader = command.ExecuteReader();
+        var items = new List<ModuleLog>();
+        while (reader.Read())
+            items.Add(System.Text.Json.JsonSerializer.Deserialize<ModuleLog>(reader.GetString(0), JsonFile.Options)!);
+        return items.ToArray();
+    }
+
+    public void RecordModule(ModuleLog entry) => Enqueue(db => Execute(db,
+        "INSERT OR REPLACE INTO module_log VALUES ($0,$1,$2)", entry.AttemptId, entry.FlowId?.ToString(),
+        System.Text.Json.JsonSerializer.Serialize(entry, JsonFile.Options)));
+
+    public void Begin(long id, string plugin, string name, int count, string routeId = "", string mapId = "", RunSlot slot = default)
+    {
+        long stamp = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+        Enqueue(db => Execute(db, """
+            INSERT INTO runs (id,started,plugin,label,status,total,route_id,map_id,batch,slot,iteration,retry)
+            VALUES ($0,$1,$2,$3,'task.running',$4,$5,$6,$7,$8,$9,$10)
+            """, id, stamp, plugin, name, count, routeId, mapId, slot.Batch, slot.Index, slot.Round, slot.Retry));
+    }
+
+    public void Finish(long id, string status, int next, long durationMs, string reason = "") => Enqueue(db =>
+        Execute(db, "UPDATE runs SET status=$1,goal=$2,duration=$3,reason=$4 WHERE id=$0",
+            id, status, next, durationMs, reason));
+
+    public void Sample(long run, TrackPoint point, long sequence) => Enqueue(db =>
+        Execute(db, "INSERT INTO samples(run,x,y,pulse,seq) VALUES($0,$1,$2,$3,$4)", run, point.X, point.Y, point.Pulse ? 1 : 0, sequence));
+
+    // The route badges and resume switch share the latest finished attempt in the same local scan day.
+    public Dictionary<string, bool> RouteResults(string plugin)
+    {
+        var start = DateTime.Now.AddHours(-4).Date.AddHours(4);
+        using var db = Open();
+        using var cmd = Query(db, """
+            SELECT route_id, status, goal, total FROM runs
+            WHERE plugin=$1 AND route_id<>'' AND status<>'task.running' AND started >= $0
+            ORDER BY started DESC, id DESC
+            """, new DateTimeOffset(start).ToUnixTimeMilliseconds(), plugin);
+        using var rows = cmd.ExecuteReader();
+        var results = new Dictionary<string, bool>();
+        while (rows.Read())
+            results.TryAdd(rows.GetString(0), rows.GetString(1) == "task.done" && rows.GetInt32(2) >= rows.GetInt32(3));
+        return results;
+    }
+
+    public (int Count, long LastMs) Completions(string subject, DateOnly day)
+    {
+        var prior = _completed.GetValueOrDefault(subject);
+        return (prior.Day == day ? prior.Count : 0, prior.LastMs);
+    }
+
+    public int Complete(long run, int goal, string subject, DateTimeOffset at)
+    {
+        var day = DateOnly.FromDateTime(at.LocalDateTime);
+        int count = Completions(subject, day).Count + 1;
+        long ms = at.ToUnixTimeMilliseconds();
+        _completed[subject] = (day, count, ms);
+        Enqueue(db => Execute(db, "INSERT INTO completions VALUES ($0,$1,$2,$3,$4)",
+            run, goal, subject, day.ToString("O"), ms));
+        return count;
+    }
+
+    public void RecordCycle(string name, DateOnly day, string result, bool replaceExisting) => Enqueue(db =>
+        Execute(db, """
+            INSERT INTO cycles VALUES($0,$1,$2)
+            ON CONFLICT(name,day) DO UPDATE SET result=excluded.result WHERE $3
+            """, name, day.ToString("O"), result, replaceExisting));
+
+    public Dictionary<string, string> Cycles(DateOnly day)
+    {
+        using var db = Open();
+        using var command = Query(db, "SELECT name,result FROM cycles WHERE day=$0", day.ToString("O"));
+        using var rows = command.ExecuteReader();
+        var result = new Dictionary<string, string>();
+        while (rows.Read()) result[rows.GetString(0)] = rows.GetString(1);
+        return result;
+    }
+
+    // Store one row per independently measured track. Upgrading a track must never consume
+    // another track's evidence. Legacy and weaker rows remain available for inspection.
+    public void RecordDiscovery(string origin, string kind, WorldPoint point, string mapId, string detail, int quality,
+        DiscoveryProof? proof = null, DateTimeOffset? observed = null)
+    {
+        var now = observed ?? DateTimeOffset.Now;
+        long start = new DateTimeOffset(now.LocalDateTime.Date).ToUnixTimeMilliseconds();
+        long end = new DateTimeOffset(now.LocalDateTime.Date.AddDays(1)).ToUnixTimeMilliseconds();
+        string token = proof?.Track ?? Guid.NewGuid().ToString("N");
+        if (!double.IsFinite(point.X) || !double.IsFinite(point.Y)) return;
+        Enqueue(db =>
+        {
+            using var tx = db.BeginTransaction();
+            using var find = Query(db, """
+                SELECT d.id,q.rank,d.x,d.y FROM discovery_proof p
+                JOIN discoveries d ON p.id=d.id JOIN discovery_quality q ON d.id=q.id
+                WHERE p.track=$0 AND d.map=$1 AND d.kind=$2 AND d.origin=$3
+                  AND d.time >= $4 AND d.time < $5
+                """, token, mapId, kind, origin, start, end);
+            find.Transaction = tx;
+            long? id = null;
+            int prior = -1;
+            using (var row = find.ExecuteReader())
+                if (row.Read())
+                {
+                    id = row.GetInt64(0);
+                    prior = row.GetInt32(1);
+                    // Never relocate an existing marker across the map, even with a reused track ID.
+                    if (point.DistanceTo(new(row.GetDouble(2), row.GetDouble(3))) > 10) return;
+                }
+            if (quality > prior)
+            {
+                using var change = Query(db, """
+                    INSERT INTO discoveries(time,kind,x,y,map,origin,note,id) VALUES ($0,$1,$2,$3,$4,$5,$6,$7)
+                    ON CONFLICT(id) DO UPDATE SET time=$0, x=$2, y=$3, note=$6 RETURNING id
+                    """, now.ToUnixTimeMilliseconds(), kind, point.X, point.Y, mapId, origin, detail, id);
+                change.Transaction = tx;
+                id = (long)change.ExecuteScalar()!;
+                using var rank = Query(db, "INSERT OR REPLACE INTO discovery_quality(id,rank) VALUES($0,$1)", id, quality);
+                rank.Transaction = tx;
+                rank.ExecuteNonQuery();
+            }
+            using var evidence = Query(db, """
+                INSERT INTO discovery_proof(id,track,proof) VALUES($0,$1,$2)
+                ON CONFLICT(id) DO UPDATE SET proof=excluded.proof
+                """, id, token, proof == null ? "" : System.Text.Json.JsonSerializer.Serialize(proof));
+            evidence.Transaction = tx;
+            evidence.ExecuteNonQuery();
+            tx.Commit();
+            Interlocked.Increment(ref _revision);
+            if (prior < 0 && proof?.Unlocated != true && (IsNewDiscovery?.Invoke(id!.Value) ?? true))
+                _log.Add(kind, $"{point.X:F1}, {point.Y:F1}");
+        });
+    }
+
+    public Discovery Mark(string kind, WorldPoint point, string mapId, string source, string detail)
+    {
+        using var db = Open();
+        var now = DateTimeOffset.Now;
+        using var cmd = Query(db, """
+            INSERT INTO discoveries(time,kind,x,y,map,origin,note) VALUES($0,$1,$2,$3,$4,$5,$6);
+            SELECT last_insert_rowid();
+            """, now.ToUnixTimeMilliseconds(), kind, point.X, point.Y, mapId, source, detail);
+        long id = (long)cmd.ExecuteScalar()!;
+        Interlocked.Increment(ref _revision);
+        return new(id, now, kind, point, mapId, source, detail);
+    }
+
+    public bool DeleteMark(long id)
+    {
+        using var db = Open();
+        using var cmd = Query(db, "DELETE FROM discoveries WHERE id=$0 AND kind='discovery.manual'", id);
+        int removed = cmd.ExecuteNonQuery();
+        if (removed > 0) Interlocked.Increment(ref _revision);
+        return removed > 0;
+    }
+
+    private ResultPage<T> Page<T>(string table, int page, int size, Func<SqliteDataReader, T> convert,
+        params object[] filters)
+    {
+        using var db = Open();
+        size = Math.Clamp(size, 1, 100);
+        using var count = Query(db, $"SELECT COUNT(*) FROM {table}", filters);
+        long total = (long)count.ExecuteScalar()!;
+        using var cmd = Query(db, $"SELECT * FROM {table} ORDER BY id DESC LIMIT $limit OFFSET $offset", filters);
+        cmd.Parameters.AddWithValue("$limit", size);
+        cmd.Parameters.AddWithValue("$offset", (Math.Max(1, page) - 1L) * size);
+        using var reader = cmd.ExecuteReader();
+        List<T> items = [];
+        while (reader.Read()) items.Add(convert(reader));
+        return new(total, items);
+    }
+
+    private static DateTimeOffset Local(long stamp) => DateTimeOffset.FromUnixTimeMilliseconds(stamp).ToLocalTime();
+    private static HistoryRow HistoryItem(SqliteDataReader r) =>
+        new(r.GetInt64(0), Local(r.GetInt64(1)), r.GetString(2), r.GetString(3),
+            r.GetString(4), r.GetInt32(5), r.GetInt32(6), r.GetInt64(7), r.GetString(r.GetOrdinal("route_id")),
+            r.GetString(r.GetOrdinal("map_id")), r.GetString(r.GetOrdinal("reason")),
+            r.GetInt32(r.GetOrdinal("completed")));
+
+    private const string RunsWithCounts =
+        "(SELECT runs.*, (SELECT count(*) FROM completions WHERE run=runs.id) AS completed FROM runs)";
+
+    public ResultPage<HistoryRow> History(int page, int size, string? plugin = null) =>
+        plugin == null ? Page(RunsWithCounts, page, size, HistoryItem)
+            : Page(RunsWithCounts + " WHERE plugin=$0", page, size, HistoryItem, plugin);
+
+    public ResultPage<HistoryRow> OtherHistory(int page, int size, string first, string second) =>
+        Page(RunsWithCounts + " WHERE plugin NOT IN ($0,$1)", page, size, HistoryItem, first, second);
+
+    public HistoryRow? LastFinished(string plugin)
+    {
+        using var db = Open();
+        using var cmd = Query(db, $"""
+            SELECT * FROM {RunsWithCounts} WHERE plugin=$0 AND status<>'task.running'
+            ORDER BY started DESC, id DESC LIMIT 1
+            """, plugin);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? HistoryItem(reader) : null;
+    }
+
+    public TrackPage Track(long id, long? before, long? through = null)
+    {
+        const int size = 2048;
+        using var db = Open();
+        using var cmd = Query(db, """
+            SELECT id,x,y,pulse FROM samples WHERE run=$0 AND id<$1 AND seq<=$2 ORDER BY id DESC LIMIT $3
+            """, id, before ?? long.MaxValue, through ?? long.MaxValue, size + 1);
+        using var reader = cmd.ExecuteReader();
+        List<TrackPoint> points = [];
+        long oldest = 0;
+        while (points.Count < size && reader.Read())
+        {
+            oldest = reader.GetInt64(0);
+            points.Add(new(reader.GetDouble(1), reader.GetDouble(2), reader.GetBoolean(3)));
+        }
+        points.Reverse();
+        return new(points, points.Count == size && reader.Read() ? oldest : null);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _pending.Writer.TryComplete();
+        await _writer.ConfigureAwait(false);
+    }
+}

@@ -1,0 +1,256 @@
+{
+  "id": "sprout-valley-006",
+  "name": "006 缘岩山地",
+  "mapId": "sprout-valley",
+  "mapVersion": "1",
+  "revision": 2,
+  "points": [
+    {
+      "x": 1482.4348492,
+      "y": 1112.8579376,
+      "kind": "takeoff",
+      "radius": 16,
+      "layer": 0,
+      "travel": "ground",
+      "interaction": "TP 起点 · 缘岩山地",
+      "teleport": {
+        "x": 1482.4348492,
+        "y": 1112.8579376
+      },
+      "vertical": {
+        "z": 153.59,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1466.65628977,
+      "y": 1155.95763333,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 153.59,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1490.99799789,
+      "y": 1176.74381105,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 170.48,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1508.45377659,
+      "y": 1166.02995289,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 170.48,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1527.49306514,
+      "y": 1127.90141929,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 170.48,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1530.4056451,
+      "y": 1091.63446476,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 170.48,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1543.5128681,
+      "y": 1055.29857837,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 1",
+      "vertical": {
+        "z": 151.6,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1592.84413234,
+      "y": 959.96154519,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 2",
+      "vertical": {
+        "z": 206.18,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1680.28339631,
+      "y": 965.57262095,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 3",
+      "vertical": {
+        "z": 242,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1675.87848505,
+      "y": 1082.6159329,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 248.33,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1651.56766004,
+      "y": 1116.72950993,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 227.06,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1610.00399149,
+      "y": 1118.69006033,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 203.97,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1586.08527656,
+      "y": 1215.93336035,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 4",
+      "vertical": {
+        "z": 203.97,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1524.91610397,
+      "y": 1233.97042406,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 5",
+      "vertical": {
+        "z": 203.97,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1497.46839832,
+      "y": 1215.54125027,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 178.46,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1469.2364725,
+      "y": 1162.99849945,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 143.25,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1436.6913358,
+      "y": 1164.95904986,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "interaction": "快扫点 6",
+      "vertical": {
+        "z": 162.01,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1422.5753729,
+      "y": 1177.50657244,
+      "kind": "pass",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 170.2,
+        "tolerance": 1
+      }
+    },
+    {
+      "x": 1392.77500676,
+      "y": 1181.42767325,
+      "kind": "stop",
+      "radius": 4,
+      "layer": 0,
+      "travel": "air",
+      "vertical": {
+        "z": 170.2,
+        "tolerance": 1
+      }
+    }
+  ],
+  "fences": [],
+  "roads": [],
+  "loop": false,
+  "flight": true,
+  "previewOnly": true,
+  "sourceId": "sprout-valley-006",
+  "spatialVersion": 1,
+  "purpose": "patrol"
+}
