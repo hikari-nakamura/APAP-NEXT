@@ -1,8 +1,9 @@
 using System.Text.Json;
+using System.Reflection;
 
 namespace Apap.Core;
 
-public sealed record AppRelease(string Version, string Published, string Notes, long Size, string Digest, string Tag)
+public sealed record AppRelease(string Version, string Published, string Notes, long Size, string Digest, string Tag, bool Preview = false)
 {
     public string FileName => $"APAP-NEXT-{Version}-win-x64.zip";
     public string Url => $"{AppUpdate.Repository}/releases/download/{Tag}/{FileName}";
@@ -11,6 +12,10 @@ public sealed record AppRelease(string Version, string Published, string Notes, 
 public sealed partial class AppUpdate
 {
     public const string Repository = "https://github.com/xeKapw/APAP-NEXT";
+    private static readonly string[] Stages = ["alpha", "beta", "rc", "stable"];
+    private static readonly string BuildStage = typeof(AppUpdate).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(a => a.Key == "ReleaseStage").Value!;
+    public static string BuildTag(Version version) => (BuildStage == "stable" ? "v" : BuildStage + "-v") + version.ToString(3);
     private static readonly HttpClient Client = new()
     {
         DefaultRequestHeaders = { { "User-Agent", "APAP-NEXT" } },
@@ -22,22 +27,76 @@ public sealed partial class AppUpdate
     private long _bytes;
     private string _state = "idle";
     private string? _zip;
+    private readonly string? _previewFile;
+    private bool _allowPreview;
+    private readonly string? _disableAutoFile;
+    private bool _autoCheck = true;
+    private bool _startupChecked;
+
+    public AppUpdate() { }
+
+    public AppUpdate(string root)
+    {
+        _previewFile = Path.Combine(root, "allow-preview-updates.flag");
+        _allowPreview = File.Exists(_previewFile);
+        _disableAutoFile = Path.Combine(root, "disable-update-check.flag");
+        _autoCheck = !File.Exists(_disableAutoFile);
+    }
+
+    public void SetAutoCheck(bool enabled)
+    {
+        lock (_gate)
+        {
+            if (_disableAutoFile != null)
+            {
+                if (enabled) File.Delete(_disableAutoFile);
+                else JsonFile.Save(_disableAutoFile, true);
+            }
+            _autoCheck = enabled;
+        }
+    }
+
+    public void SetPreview(bool enabled)
+    {
+        lock (_gate)
+        {
+            if (_state is "checking" or "downloading" or "installing") throw new DataError("update.busy");
+            if (_allowPreview == enabled) return;
+            if (_previewFile != null)
+            {
+                if (enabled) JsonFile.Save(_previewFile, true);
+                else File.Delete(_previewFile);
+            }
+            _allowPreview = enabled;
+            _release = null;
+            _zip = null;
+            _state = "idle";
+        }
+    }
 
     public object Status()
     {
-        lock (_gate) return new { State = _state, Release = _release, Bytes = Interlocked.Read(ref _bytes),
+        lock (_gate) return new { State = _state, AllowPreview = _allowPreview, AutoCheck = _autoCheck, Release = _release, Bytes = Interlocked.Read(ref _bytes),
             Sources, Source = _source, LatencyMs = _latency, BytesPerSecond = _speed, Switches = _switches };
     }
 
-    public static AppRelease? SelectRelease(JsonElement releases, Version current)
+    public static AppRelease? SelectRelease(JsonElement releases, Version current, bool allowPreview = false, string currentStage = "stable")
     {
         AppRelease? best = null;
-        foreach (var item in releases.EnumerateArray())
+        var highest = (new Version(current.ToString(3)), Array.IndexOf(Stages, currentStage));
+        if (highest.Item2 < 0) throw new DataError("update.invalid");
+        IEnumerable<JsonElement> items = releases.ValueKind == JsonValueKind.Array ? releases.EnumerateArray() : [releases];
+        foreach (var item in items)
         {
-            if (item.GetProperty("draft").GetBoolean() || item.GetProperty("prerelease").GetBoolean()) continue;
-            var tag = item.GetProperty("tag_name").GetString() ?? "";
-            var text = tag.StartsWith('v') ? tag[1..] : tag;
-            if (!Version.TryParse(text, out var version) || version.Build < 0 || version.ToString(3) != text || version <= current) continue;
+            if (item.GetProperty("draft").GetBoolean()) continue;
+            if (!item.TryGetProperty("tag_name", out var tagName) || tagName.GetString() is not string tag) continue;
+            int stage = Array.FindIndex(Stages, s => s != "stable" && tag.StartsWith(s + "-v", StringComparison.OrdinalIgnoreCase));
+            bool preview = stage >= 0;
+            if (preview ? !allowPreview : item.GetProperty("prerelease").GetBoolean()) continue;
+            var text = preview ? tag[(Stages[stage].Length + 2)..] : tag.StartsWith('v') ? tag[1..] : tag;
+            if (!Version.TryParse(text, out var version) || version.Build < 0 || version.ToString(3) != text) continue;
+            var rank = (version, preview ? stage : Stages.Length - 1);
+            if (rank.CompareTo(highest) <= 0) continue;
             var name = $"APAP-NEXT-{text}-win-x64.zip";
             var assets = item.GetProperty("assets");
             var zip = assets.EnumerateArray().FirstOrDefault(a => a.GetProperty("name").GetString() == name);
@@ -46,16 +105,22 @@ public sealed partial class AppUpdate
             var sha = digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true ? digest[7..] : "";
             if (sha == "" && !assets.EnumerateArray().Any(a => a.GetProperty("name").GetString() == name + ".sha256")) continue;
             best = new(text, item.GetProperty("published_at").GetString() ?? "", item.GetProperty("body").GetString() ?? "",
-                zip.GetProperty("size").GetInt64(), sha, tag);
-            current = version;
+                zip.GetProperty("size").GetInt64(), sha, tag, preview);
+            highest = rank;
         }
         return best;
     }
 
-    public async Task CheckAsync(Version current, CancellationToken cancel)
+    public async Task CheckAsync(Version current, CancellationToken cancel, bool startup = false)
     {
         lock (_gate)
         {
+            if (startup)
+            {
+                if (_startupChecked) return;
+                _startupChecked = true;
+                if (!_autoCheck || _state != "idle") return;
+            }
             if (_state is "checking" or "downloading" or "installing") throw new DataError("update.busy");
             _state = "checking";
         }
@@ -63,9 +128,7 @@ public sealed partial class AppUpdate
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            var json = await Client.GetByteArrayAsync("https://api.github.com/repos/xeKapw/APAP-NEXT/releases?per_page=30", timeout.Token);
-            using var doc = JsonDocument.Parse(json);
-            var latest = SelectRelease(doc.RootElement, current);
+            var latest = await FindReleaseAsync(current, _allowPreview, timeout.Token);
             lock (_gate)
             {
                 _release = latest;
@@ -107,16 +170,10 @@ public sealed partial class AppUpdate
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
+            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(zip))!);
+            if (drive.IsReady && drive.AvailableFreeSpace - 16 * 1024 * 1024 < release.Size) throw new DataError("update.space");
             var token = stop.Token;
-            var digest = release.Digest;
-            if (digest == "")
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                var sidecar = await Client.GetStringAsync(release.Url + ".sha256", timeout.Token);
-                digest = sidecar.Trim().Split(' ')[0];
-            }
-            if (digest.Length != 64 || !digest.All(Uri.IsHexDigit)) throw new DataError("update.hashMissing");
+            var digest = await ReadDigestAsync(release, token);
             await TransferAsync(release with { Digest = digest }, source, part, token);
             token.ThrowIfCancellationRequested();
             File.Move(part, zip, true);
