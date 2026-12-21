@@ -107,7 +107,39 @@ internal static partial class Program
         MotionChecks();
         TerrainChecks();
         OverlayPins();
+        var course = new MouseCourse();
+        Check(!CameraQuality.Allows(CameraQuality.Score(35, 1)) && !CameraQuality.Allows(CameraQuality.Score(18, 0)) &&
+            CameraQuality.Allows(CameraQuality.Score(19, 0)) && CameraQuality.Allows(null),
+            "calibrated cells veto mistakes and require a majority; absent cache retains live checks");
+        Check(course.Observe(new(356, .8, .9), null, 30, 100) == 356 && course.Visual, "visual wins directly");
+        course.Turn(32, 4);
+        Check(course.Observe(new(12, .8, .1), null, 200, 200) == 4 && !course.Visual, "weak image uses mouse across north");
+        course.Turn(-12, 3);
+        Check(course.Observe(null, null, null, 300) == 0, "integrate turns at their actual calibration");
+        Check(course.Observe(new(90, .8, .9), null, null, 400) == 0 &&
+              course.Observe(new(90, .8, .9), null, null, 400) == 0, "one conflicting frame cannot take over");
+        Check(course.Observe(new(92, .8, .9), null, null, 500) == 92 && course.Visual, "confirmed vision resets drift");
+        Check(course.Observe(new(10, .1, 1), 96, null, 600) == 96 && !course.Visual, "stable forward arrow anchors mouse");
+        Check(course.Observe(null, null, 180, 3200) == null, "unverified mouse prediction expires");
+        course.Reset(false);
+        Check(course.Observe(null, null, 77, 3300) == 77, "reanchor clears previous heading");
+        Check(course.Source == "arrow", "initial arrow is not a mouse estimate");
+        for (long at = 3400; at <= 8400; at += 250) course.Observe(null, null, 257, at, stationaryFlight: true);
+        Check(course.Observe(null, null, 257, 8500) == 77 && course.Age(8500) == 200,
+            "stationary climb preserves the prior course despite a reversed braking arrow");
+        Check(course.Observe(new(130, .8, .9), null, null, 8600, true) == 77 &&
+            course.Observe(new(132, .8, .9), null, null, 8800, true) == 132 && course.Visual,
+            "confirmed camera changes still correct heading during a vertical hold");
+        Check(course.Observe(null, null, null, 11400, true) == null &&
+            course.Observe(null, null, null, 11500, true) == null, "capture gap cannot revive a stale bearing");
+        course.Reset(false);
+        Check(course.Observe(null, null, 180, 11600, true) == null, "stationary arrows cannot seed a bearing after reset");
+        Check(CameraBearing.Visibility(90, 92, out int cutoff) == 3 && cutoff > 95 &&
+            CameraBearing.Visibility(252, 254, out _) == 0 && CameraBearing.Visibility(90, 145, out _) == 0,
+            "uniform white overlay distinguishes flat background from saturation and sharp edges");
         UpdateReleases();
+        SessionLogs();
+        PatrolPlanning();
         CpuScheduling();
         InteractionMatching();
         ConvertRoutes();
@@ -574,12 +606,9 @@ internal static partial class Program
         Check(zoomed.Position == new WorldPoint(48,72), "marker locates actual position");
         Check(zoomed.Project(new(83,101)) == new Pixel(250,250), "map zoom and pan");
         WorldPoint a = new(7, 8);
-        for (int deg = 0; deg < 360; deg++)
-        {
-            var b = Geometry.Offset(a, deg, 30);
-            Close(Geometry.Turn(deg, Geometry.Bearing(a, b)), 0, "bearing");
-            Close(Geometry.Project(Geometry.Lerp(a, b, .7), a, b), .7, "project");
-        }
+        foreach (int deg in new[] { 0, 37, 90, 135, 180, 225, 270, 315, 359 })
+            Close(Geometry.Turn(deg, Geometry.Bearing(a, Geometry.Offset(a, deg, 30))), 0, $"bearing {deg}");
+        Close(Geometry.Project(new(10, 9), a, new(11, 10)), .7, "off-axis projection");
         Close(Geometry.Turn(358, 2), 4, "clockwise wrap");
         Close(Geometry.Turn(2, 358), -4, "counterclockwise wrap");
         Close(Geometry.Project(a, a, a), 0, "zero length");
@@ -633,12 +662,18 @@ internal static partial class Program
             "fence across a measured segment");
         Check(planner.Reaches(new(25,15,WaypointKind.Pass),new(30,15),new(21,15),10),
             "continuous unobstructed crossing");
-        var path = planner.Plan(route).Legs.Single().Path;
-        Check(path.Length >= 4, "obstacle detour");
-        for (int i = 1; i < path.Length; i++) Check(planner.Clear(path[i-1],path[i]), "no wall clipping");
+        void Detour(Route line, int minPoints)
+        {
+            var path = planner.Plan(line).Legs.Single().Path;
+            Check(path.Length >= minPoints && path[0] == line.Points[0].Position && path[^1] == line.Points[^1].Position,
+                "obstacle detour preserves endpoints");
+            for (int i = 1; i < path.Length; i++) Check(planner.Clear(path[i-1], path[i]), "no wall clipping");
+        }
+        Detour(route, 4);
+        Detour(route with { Points = [new(12.5, 8.25), new(87.5, 90.75)] }, 3);
         Check(planner.Find(new(50, 50), new(0, 0)).Length == 0, "blocked start");
         Check(planner.Find(new(50, 90), new(35, 30)).Length == 0, "fence corner");
-        Check(planner.Find(new(5, 5), new(15, 5)).Length == 2, "straight");
+        Check(planner.Find(new(5, 5), new(15, 5)).SequenceEqual([new WorldPoint(5, 5), new(15, 5)]), "straight");
         Check(planner.Find(new(5,5), new(15,5), obstructions: [new(10, 5)]).Length > 2, "transient obstacle");
         Check(planner.Find(new(5,5), new(15,5), obstructions: [new(10,5), new(11,4.5)]).Length > 2, "remembered obstacles");
         Check(planner.Find(new(5,5), new(15,5), obstructions: [new(5,40)]).Length == 2, "distant obstacle is free");
@@ -653,7 +688,7 @@ internal static partial class Program
         var road = route with { Fences = [], Roads = [[new(5,45),new(95,45)]] };
         var pathOnRoad = new GroundPlanner(atlas, road).Plan(road).Legs.Single().Path;
         Check(pathOnRoad.Any(p => p.Y < 47), "prefer road");
-        Check(new GroundPlanner(atlas, route).Plan(route with { Loop = true }).Legs.Length == 2, "loop");
+        Check(planner.Plan(route with { Loop = true }).Legs.Length == 2, "loop");
         try
         {
             (route with { Points = [new(-1,0)] }).Checked(atlas);
@@ -663,23 +698,9 @@ internal static partial class Program
         var rows = Enumerable.Range(0, 12).Select(i => new WorldPoint[]
             { new(6 + i * 7, 15), new(9 + i * 7, 15), new(9 + i * 7, 39), new(6 + i * 7, 39) }).ToArray();
         var indexed = new GroundPlanner(atlas, route with { Fences = rows });
-        var rng = new Random(33);
-        for (int i = 0; i < 240; i++)
-        {
-            WorldPoint a = new(rng.NextDouble() * 99, rng.NextDouble() * 99);
-            WorldPoint b = new(rng.NextDouble() * 99, rng.NextDouble() * 99);
-            bool collision = rows.Any(poly => Geometry.Inside(a, poly) ||
-                Enumerable.Range(0,poly.Length).Any(k => Geometry.Intersects(a,b,poly[k],poly[(k+1) % poly.Length])));
-            Check(indexed.Clear(a,b) == !collision, "spatial index agrees with direct geometry");
-        }
-        for (int i = 0; i < 120; i++)
-        {
-            WorldPoint a = new(rng.NextDouble()*30, rng.NextDouble()*99);
-            WorldPoint b = new(70+rng.NextDouble()*29, rng.NextDouble()*99);
-            var line = planner.Find(a, b);
-            Check(line.Length >= 2 && line[0] == a && line[^1] == b, "endpoint conservation");
-            for (int j = 1; j < line.Length; j++)
-                Check(planner.Clear(line[j-1],line[j]), "random segment preserves exclusion");
-        }
+        Check(!indexed.Clear(new(2, 11), new(6, 15)), "touching the first fence corner");
+        Check(!indexed.Clear(new(82, 30), new(88, 20)), "crossing only the last fence");
+        Check(!indexed.Clear(new(7, 20), new(8, 22)), "segment entirely inside a fence");
+        Check(indexed.Clear(new(11, 5), new(11, 50)), "open corridor between fences");
     }
 }

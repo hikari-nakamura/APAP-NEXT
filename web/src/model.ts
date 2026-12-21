@@ -61,6 +61,7 @@ export type ConvertedLine = {
   route?: Route; approach?: Route; error?: string
   issue?: string; choices?: { label: string; distance: number; start: Waypoint }[]
 }
+export type PatrolDuration = { durationMs: number; samples: number }
 export type Summary = Pick<Route, 'id' | 'name' | 'mapId' | 'mapVersion' | 'revision' | 'spatialVersion'> & {
   source: 'local' | 'builtin' | 'workshop'
   pointCount: number
@@ -175,7 +176,7 @@ export type Snapshot = {
   wiki?: { version: string; updated: string; count: number; done: number }
   overlayStatus?: string
   screenshot?: { sequence: number; file?: string; error?: string }
-  feedbackMark?: { sequence: number; developer: boolean }
+  feedbackMark?: { sequence: number; file?: string | null; hasImage: boolean; complete: boolean }
   screenshotKeyReady?: boolean
   learnedTurn?: number
   flightSpeed?: number | null
@@ -223,6 +224,7 @@ export type Snapshot = {
   flying: boolean
   headingDeg?: number | null
   cameraDeg?: number | null
+  cameraSource?: 'atlas' | 'mouse' | 'arrow' | 'raw' | 'lost' | null
   confidence: number
   measured: TrackPoint[]
   measuredCount: number
@@ -321,12 +323,18 @@ export type CursorItem = { id: string; no: string; name: string; variants: strin
 export interface UpdateStatus {
   state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing'
   release?: { version: string; published: string; notes: string; size: number }
+  sources?: string[]
+  source?: string
+  latencyMs?: number
+  bytesPerSecond?: number
+  switches?: number
   bytes: number
 }
 
 export interface Commands {
   checkUpdate: [void, UpdateStatus]
-  downloadUpdate: [void, UpdateStatus]
+  downloadUpdate: [{ source: string }, UpdateStatus]
+  testUpdateSource: [{ source: string }, { available: number; total: number; host?: string; latencyMs?: number }]
   updateStatus: [void, UpdateStatus]
   cancelUpdate: [void, boolean]
   applyUpdate: [void, boolean]
@@ -374,6 +382,7 @@ export interface Commands {
   history: [PageQuery & { plugin?: HistoryGroup }, PageResult<HistoryRow>]
   resetTurn: [void, Snapshot]
   patrolResults: [void, Record<string, boolean>]
+  patrolEstimates: [{ ids: string[] }, Record<string, PatrolDuration>]
   lastPatrol: [void, HistoryRow | null]
   discoveries: [PageQuery, PageResult<Discovery>]
   track: [{ id: number; before?: number; through?: number }, TrackPage]
@@ -388,11 +397,12 @@ export interface Commands {
   rollback: [ById, Work[]]
   importPack: [{ folder: boolean }, Work[] | null]
   exportPack: [Version, string | null]
-  diagnostics: [{ images: number }, string | null]
+  diagnostics: [{ images: number }, { path: string; complete: boolean } | null]
   openData: [void, boolean]
   watchPreview: [{ visible: boolean }, boolean]
   screenshot: [void, boolean]
   feedbackMark: [void, boolean]
+  openExports: [void, boolean]
   copyScreenshot: [void, boolean]
   openScreenshots: [void, boolean]
 }

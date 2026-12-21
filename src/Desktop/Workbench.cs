@@ -21,8 +21,7 @@ internal sealed partial class Workbench : IAsyncDisposable
     private HomeIndex? _savedIndex;
     private string IndexFile => Path.Combine(_root, "home-index.json");
     private readonly DailyChestLedger _chestLedger = new();
-    private string? _savedChestLedgerJson;
-    private DateOnly _savedChestLedgerCycle;
+    private DateOnly? _loadedChestLedgerCycle;
     private string ChestLedgerFile(DateOnly cycle) => Path.Combine(_root, "daily-chests", $"ledger-{cycle:yyyy-MM-dd}.json");
     private readonly string _settingsFile;
     private string TurnFile => Path.Combine(_root, "turn-calibration.json");
@@ -94,6 +93,8 @@ internal sealed partial class Workbench : IAsyncDisposable
         _root = Directory.CreateDirectory(root).FullName;
         _shots = new(root);
         _log = new RecentLog(Path.Combine(_root, "records", "logs"));
+        _log.Add("diagnostics.started", $"{VersionText} session={_log.SessionId}");
+        LogRetention.Clean(_root, DateTimeOffset.UtcNow, _log.SessionId);
         if (File.Exists(IndexFile))
         {
             try
@@ -144,7 +145,7 @@ internal sealed partial class Workbench : IAsyncDisposable
         }
         _flightSpeed = new(_savedFlight);
         _library = new GameLibrary(_root, _content, Build, _settings.GameLocale, _log, ValidateJob);
-        _diagnostics = new(root, _log);
+        _diagnostics = new(_log);
         _journal = new(Path.Combine(_root, "records"), _log)
         {
             IsNewDiscovery = IsNewDiscovery,
@@ -160,33 +161,37 @@ internal sealed partial class Workbench : IAsyncDisposable
         LoadOverlay();
     }
 
-    private void Emergency()
+    private void Emergency() => Emergency(false);
+
+    private void Emergency(bool export)
     {
-        Frame? liveFrame = null;
-        RunView? state = null;
+        var now = DateTimeOffset.Now;
+        if (_device == null || _engine == null) return;
+        var device = _device.Status;
+        Frame? liveFrame;
+        RunView state;
         lock (_control)
         {
-            if (_engine != null)
-            {
-                state = _engine.View();
-                liveFrame = _device?.Acquire();
-            }
+            if (_closed) return;
+            state = _engine.View();
+            liveFrame = _device.Acquire();
             _intent++;
             _hatchAlarm.Cancel();
-            _engine?.Stop();
+            _engine.Stop();
             UnbindIdle();
+            _log.Add("task.emergency", export ? "F11" : "");
+            if (export)
+            {
+                TriggerFeedbackCapture(now, state, liveFrame, device);
+                return;
+            }
         }
-        if (liveFrame != null && state != null)
+        if (liveFrame != null)
         {
             double? speed = _flightSpeed.Estimate == null ? null : _flightSpeed.Effective(Environment.TickCount64);
             _diagnostics.QueueIncidentSnapshot("emergency_stop", "f10", liveFrame, state,
                 ResolveDiagnosticAtlas(state), speed, isSweepEmpty: false, bypassThrottle: true);
         }
-        else
-        {
-            liveFrame?.Dispose();
-        }
-        _log.Add("task.emergency");
     }
 
     public void Stop()
@@ -217,6 +222,7 @@ internal sealed partial class Workbench : IAsyncDisposable
         lock (_control)
         {
             if (command == "stop") Stop();
+            else if (command == "feedbackMark") Emergency(true);
             else if (command == "pause") Pause();
             else if (command == "resume")
             {
@@ -258,6 +264,9 @@ internal sealed partial class Workbench : IAsyncDisposable
         bool include = withPreview && settings.ShowPreview;
         var device = _device.Status;
         string? preview = withPreview ? _diagnostics.Preview(frame, state.RunId, include, device.Fps) : null;
+        var steering = state.State == RunState.Running && live.Steering is { } view &&
+            view.CaptureId == device.CaptureId && Environment.TickCount64 - view.CapturedMs is >= 0 and <= 1000
+            ? view : null;
         object[] cleared;
         lock (_control)
         {
@@ -283,7 +292,9 @@ internal sealed partial class Workbench : IAsyncDisposable
             live.Overlay, live.GoalIndex, live.Target, live.Pose, live.PoseMs,
             Spatial = state.State == RunState.Running && live.PoseCapture == device.CaptureId &&
                 live.Spatial is { } fix && Environment.TickCount64 - fix.CapturedMs is >= 0 and <= 1000 ? fix : null,
-            live.Mounted, live.Flying, live.HeadingDeg, live.CameraDeg,
+            live.Mounted, live.Flying, live.HeadingDeg,
+            CameraDeg = steering == null ? live.CameraDeg : steering.Degrees,
+            CameraSource = steering?.Source ?? (live.CameraDeg.HasValue ? "raw" : null),
             live.Confidence, state.Measured, state.MeasuredCount, Prediction = live.Prediction ?? [], Rejoin = live.Rejoin ?? [],
             Device = device, FrameAgeMs = frame == null ? -1 : Math.Max(0, Environment.TickCount64 - frame.CapturedMs),
             Logs = _log.Lines(), Preview = settings.ShowPreview && frame != null ? preview : ""
@@ -324,7 +335,6 @@ internal sealed partial class Workbench : IAsyncDisposable
         TryHatchVisit();
         SaveHomeIndex();
         SaveTurn();
-        _diagnostics.TraceIfEnabled(_settings.Developer);
         _tiles.TrimIdle();
     }
 
@@ -385,33 +395,29 @@ internal sealed partial class Workbench : IAsyncDisposable
 
     private void LoadChestLedger(DateOnly cycle)
     {
+        if (_loadedChestLedgerCycle == cycle) return;
         string path = ChestLedgerFile(cycle);
-        if (!File.Exists(path)) return;
         try
         {
-            string json = File.ReadAllText(path);
-            _chestLedger.ImportJson(json);
-            _savedChestLedgerCycle = cycle;
-            _savedChestLedgerJson = _chestLedger.ExportJson(cycle);
+            if (File.Exists(path)) _chestLedger.ImportJson(File.ReadAllText(path));
+            _loadedChestLedgerCycle = cycle;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DataError) { NoteFault(ex); }
     }
 
     private void SaveChestLedger()
     {
-        var cycle = _chestLedger.ResolveCycleDate(DateTimeOffset.UtcNow);
-        string current = _chestLedger.ExportJson(cycle);
-        if (cycle == _savedChestLedgerCycle && current == _savedChestLedgerJson) return;
-        if (_chestLedger.CompletedChestIds(cycle).Count == 0 && _savedChestLedgerJson == null) return;
-        try
+        foreach (var (cycle, revision) in _chestLedger.PendingWrites())
         {
-            string path = ChestLedgerFile(cycle);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, current);
-            _savedChestLedgerCycle = cycle;
-            _savedChestLedgerJson = current;
+            try
+            {
+                string path = ChestLedgerFile(cycle);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, _chestLedger.ExportJson(cycle));
+                _chestLedger.MarkSaved(cycle, revision);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DataError) { NoteFault(ex); }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DataError) { NoteFault(ex); }
     }
 
     private static readonly PluginSpec[] Plugins = [FarmBatch.Spec, Patrol.Spec, Farm.Spec, Rewards.Spec, Harvest.Spec, Smelt.Spec, HomeTask.Mill, HomeTask.Hatch, DailyChestsActivity.Spec];
@@ -582,6 +588,14 @@ internal sealed partial class Workbench : IAsyncDisposable
             }
             catch { session.Dispose(); throw; }
         }
+        var queue = jobs.Select(job =>
+        {
+            bool patrol = job.Plugin == Patrol.Spec.Id;
+            if ((!patrol && job.Plugin != Farm.Spec.Id) || !routes.TryGetValue(job.RouteId, out var route)) return job;
+            var plan = new JobPlan(route.Name, route.MapId, () => JsonSerializer.Serialize(route, JsonFile.Options),
+                patrol, patrol ? PatrolDuration.Key(route, settings.PreciseFlight) : null);
+            return job with { Plan = plan };
+        }).ToArray();
         lock (_control)
         {
             if (intent != _intent || _closed) throw new DataError("error.cancelled");
@@ -598,10 +612,6 @@ internal sealed partial class Workbench : IAsyncDisposable
             else UnbindIdle();
             _runMaps = routes.ToDictionary(p => p.Key, p => p.Value.MapId);
             _patrolRoutes = routes;
-            var queue = jobs.Select(job => (job.Plugin == Patrol.Spec.Id || job.Plugin == Farm.Spec.Id)
-                && routes.TryGetValue(job.RouteId, out var route)
-                ? job with { Plan = new(route.Name, route.MapId, () => JsonSerializer.Serialize(route, JsonFile.Options), job.Plugin == Patrol.Spec.Id) }
-                : job).ToArray();
             generation = _hatchAlarm.NewRun();
             _engine.Start(queue, Create, workflow, GameDevice.RequestShutdown);
         }
@@ -652,6 +662,8 @@ internal sealed partial class Workbench : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Join any physical stop callback before closing its export queue. Never join under _control.
+        _device.StopInput();
         lock (_control)
         {
             if (_closed) return;
@@ -667,7 +679,7 @@ internal sealed partial class Workbench : IAsyncDisposable
         finally
         {
             StopQuickCaptureWriter();
-            try { await _quickCaptureWriter.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { }
+            await _quickCaptureWriter.ConfigureAwait(false);
             _tiles.Dispose();
             _device.Dispose();
             _processTuning.Dispose();
@@ -676,6 +688,7 @@ internal sealed partial class Workbench : IAsyncDisposable
             SaveTurn(flush: true);
             _shots.Dispose();
             await _journal.DisposeAsync().ConfigureAwait(false);
+            _log.Add("diagnostics.closed");
             _log.Dispose();
         }
     }
